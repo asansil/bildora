@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { Crosshair, SquareArrowOutUpRight } from 'lucide-react';
-import { fitsParameter, isExpressionValue, parseCached, targetOf } from '@bildora/protocol';
+import { isExpressionValue, parseCached, targetOf } from '@bildora/protocol';
 import type { LiteralValue, RunAutomationBlock, RunBlock } from '@bildora/protocol';
 import { t } from '../../../shared/i18n/translate.js';
 import type { MessageKey } from '../../../shared/i18n/translate.js';
@@ -23,7 +23,7 @@ import { ExpressionField } from './ExpressionField.js';
 import { PanelSection } from './PanelSection.js';
 import { NumberField, Select } from './fields.js';
 import { blockMenuItems, linkMenuItems } from './value-menu.js';
-import { asExpression, shownValue, unlinkedValue, valueChoices } from './values.js';
+import { asExpression, choiceFits, shownValue, unlinkedValue, valueChoices } from './values.js';
 import type { ValueChoice, ValueContext } from './values.js';
 
 const api = window.bildora;
@@ -343,7 +343,7 @@ export function RunFields<Block extends ValuesBlock>({
   function fittingChoices(parameter: ParameterView): readonly ValueChoice[] {
     return choices.map((choice) => ({
       ...choice,
-      fits: fitsParameter(choice.type, parameter.type),
+      fits: choiceFits(choice, parameter),
     }));
   }
 

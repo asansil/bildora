@@ -30,6 +30,7 @@ import type {
   LoopValue,
   NameNode,
   ParameterKind,
+  PathPick,
   RuntimeValue,
   ValueType,
 } from '@bildora/protocol';
@@ -232,6 +233,10 @@ export interface ValueChoice {
   /** What goes after `=`, such as `convert.file`. */
   readonly expression: string;
   readonly type: ValueType;
+  /** For a path, whether it names a file or a folder, when the flow tells. */
+  readonly pick?: PathPick;
+  /** For a field of a JSON output, the field's own name, shown under its output. */
+  readonly field?: string;
   /** Whether it fits where it would go. A value that does not fit is offered disabled. */
   readonly fits: boolean;
 }
@@ -244,6 +249,21 @@ const FIELD_TYPES: Readonly<Record<OutputFieldView['type'], ValueType>> = {
   boolean: 'boolean',
   list: 'list',
 };
+
+/** A path names a file unless it says otherwise, as Browse does. */
+function pathPick(type: ValueType, pick: PathPick | undefined): { pick?: PathPick } {
+  return type === 'path' ? { pick: pick ?? 'file' } : {};
+}
+
+/**
+ * Whether a value fits a parameter: by type, and for paths also as a file or a folder, when both
+ * sides say which. A path from a JSON output does not say, so it fits either.
+ */
+export function choiceFits(choice: ValueChoice, parameter: ParameterView): boolean {
+  if (!fitsParameter(choice.type, parameter.type)) return false;
+  if (choice.type !== 'path' || parameter.type !== 'path' || choice.pick === undefined) return true;
+  return choice.pick === (parameter.pick ?? 'file');
+}
 
 /**
  * Everything a value of `blockId` can read: the automation's inputs, results of blocks that finish
@@ -263,6 +283,7 @@ export function valueChoices(
       label: input.label ?? input.name,
       expression: `inputs.${input.name}`,
       type,
+      ...pathPick(type, input.type === 'path' ? input.pick : undefined),
       fits: fits(type),
     };
   });
@@ -284,6 +305,8 @@ export function valueChoices(
         label: t(`canvas.loopValue.${value}`),
         expression: depth === 0 ? `loop.${value}` : `${loop}.${value}`,
         type,
+        // A folder loop goes through files, in the round's folder.
+        ...pathPick(type, value === 'folder' ? 'folder' : 'file'),
         fits: fits(type),
       };
     }),
@@ -295,6 +318,7 @@ export function valueChoices(
     expression: string,
     type: ValueType,
     each: 'one' | 'list',
+    field?: string,
   ): ValueChoice => {
     const read = each === 'list' ? 'list' : type;
     return {
@@ -303,6 +327,9 @@ export function valueChoices(
       label: each === 'list' ? t('canvas.eachRound', { label }) : label,
       expression,
       type: read,
+      ...(field === undefined
+        ? {}
+        : { field: each === 'list' ? t('canvas.eachRound', { label: field }) : field }),
       fits: fits(read),
     };
   };
@@ -349,6 +376,7 @@ export function valueChoices(
             `${base}.${field.name}`,
             FIELD_TYPES[field.type],
             each,
+            field.name,
           ),
         );
       return [whole, ...fields];
@@ -365,6 +393,7 @@ export function valueChoices(
             label: parameter.label,
             expression: `${block.id}.${parameter.name}`,
             type,
+            ...pathPick(type, parameter.pick),
             fits: fits(type),
           };
         }),
@@ -374,6 +403,7 @@ export function valueChoices(
     label: t('automation.runFolder'),
     expression: 'run.folder',
     type: 'path',
+    pick: 'folder',
     fits: fits('path'),
   };
   return [folder, ...inputs, ...loopValues, ...results, ...settings];

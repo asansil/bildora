@@ -61,6 +61,7 @@ run:
   args: [write]
 parameters:
   - { name: file, type: path, label: File, required: true }
+  - { name: into, type: path, label: Into, pick: folder }
   - { name: text, type: string, label: Text }
   - { name: width, type: integer, label: Width, flag: --width }
 outputs:
@@ -211,6 +212,8 @@ test('a field links from its menu, and from a pick-whip dropped on a block', asy
   await menu.getByRole('menuitem', { name: 'first' }).click();
   // A whole number does not fit a path, so it is shown but cannot be chosen.
   await expect(menu.getByRole('menuitem', { name: /^Width/ })).toBeDisabled();
+  // Nor does a folder fit a field that takes a file.
+  await expect(menu.getByRole('menuitem', { name: /^Into/ })).toBeDisabled();
   await menu.getByRole('menuitem', { name: 'File', exact: true }).click();
   await expect(settings(window).getByLabel('File', { exact: true })).toHaveValue('first.file');
 
@@ -222,7 +225,17 @@ test('a field links from its menu, and from a pick-whip dropped on a block', asy
   await window.mouse.down();
   await window.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
   await window.mouse.up();
-  await window.locator('.context-menu-root').getByRole('menuitem', { name: 'Width' }).click();
+  // The block's values come under titles, each with its kind; what does not fit is dimmed.
+  const dropped = window.locator('.context-menu-root');
+  const blockSettings = dropped.getByRole('group', { name: 'Settings' });
+  await expect(blockSettings.getByRole('menuitem')).toHaveText([
+    'File, file',
+    'Into, folder',
+    'Text, text',
+    'Width, whole number',
+  ]);
+  await expect(blockSettings.getByRole('menuitem', { name: /^File/ })).toBeDisabled();
+  await blockSettings.getByRole('menuitem', { name: /^Width/ }).click();
   await expect(settings(window).getByLabel('Width', { exact: true })).toHaveValue('first.width');
 });
 

@@ -280,6 +280,30 @@ input[type='radio'] {
   margin-left: var(--bildora-space-6);
 }
 
+/* A quiet note where a shortcut would go, such as the kind of a value. */
+.menu-detail {
+  margin-left: var(--bildora-space-6);
+  color: var(--bildora-text-muted);
+  font-size: var(--bildora-text-sm);
+}
+
+/* An item that is part of the one above it, such as a field of a JSON output. */
+.menu-item.is-nested .menu-label {
+  padding-left: var(--bildora-space-4);
+}
+
+/* A title over a part of a menu, lined up with the items' labels. */
+.menu-section-title {
+  padding: var(--bildora-space-1) var(--bildora-space-2) 2px
+    calc(var(--bildora-space-3) + 16px + var(--bildora-space-2));
+  color: var(--bildora-text-muted);
+  font-size: var(--bildora-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
 /* A submenu sits beside its item; MenuList places it and keeps it inside the window. */
 .menu-popup.submenu {
   position: fixed;
