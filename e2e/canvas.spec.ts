@@ -1923,7 +1923,7 @@ test('the sidebar menu opens, renames, duplicates and deletes an automation', as
 
   await row('Chain').click({ button: 'right' });
   const menu = window.getByRole('menu', { name: 'Actions for Chain' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Open', /^Rename…/, 'Duplicate', 'Delete']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Open', /^Rename…/, 'Duplicate', /^Delete/]);
   await menu.getByRole('menuitem', { name: /^Rename…/ }).click();
   await expect(window.getByRole('tab', { name: 'Chain', selected: true })).toBeVisible();
   await expect(window.getByLabel('Name', { exact: true })).toBeFocused();
@@ -1949,6 +1949,30 @@ test('the sidebar menu opens, renames, duplicates and deletes an automation', as
   await expect(row('Chain copy')).toHaveCount(0);
   await expect(window.getByRole('tab', { name: 'Chain copy' })).toHaveCount(0);
   await expect(row('Chain')).toBeVisible();
+});
+
+test('Delete on a selected automation in the sidebar asks before deleting it', async () => {
+  await fakeTool('acme.extract', 'Extract', ['exit', '0']);
+  await fakeTool('acme.report', 'Report', ['exit', '0']);
+  await writeAutomation('chain', CHAIN);
+  const { window } = await launchShell();
+  await rail(window, 'Automations').click();
+  const row = automationsPanel(window).getByRole('button', { name: 'Chain', exact: true });
+  const dialog = window.getByRole('dialog', { name: 'Delete Chain?' });
+
+  await row.click();
+  await expect(window.getByRole('tab', { name: 'Chain', selected: true })).toBeVisible();
+  await expect(row).toBeFocused();
+  await window.keyboard.press('Delete');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row).toBeVisible();
+
+  await row.focus();
+  await window.keyboard.press('Delete');
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect(row).toHaveCount(0);
+  await expect(window.getByRole('tab', { name: 'Chain' })).toHaveCount(0);
 });
 
 test('a tool shows its program icon in the library, on its block, in the menu and in search', async () => {
