@@ -35,6 +35,7 @@ Each block's name is its label on the canvas, such as `FileCheck1`, and links us
 | `steps.<call>.<block>.outputs.<output>`  | An output of a block of the automation a Run automation block called               |
 | `steps.<loop>.outputs.rounds`            | How many rounds a loop ran                                                         |
 | `steps.<block>.result`                   | How a block ended: `completed`, `failed`, or `skipped` when it did not run         |
+| `steps.<block>.exitCode`                 | The exit code a run block left. That block has to run on every path that gets here |
 | `loop.item`, `loop.index`, `loop.folder` | The item, the round's number from 1, and the round's folder of the nearest loop    |
 | `<loop>.item`                            | The same for any loop around the block, by its name                                |
 | `run.folder`                             | The folder this run keeps to itself                                                |
@@ -111,17 +112,27 @@ Some things can only go wrong when the automation runs: dividing by zero, `numbe
 
 ## Conditions
 
-A While goes on while one yes/no expression holds; see [Loops and calls](loops-and-calls.md#the-while-condition). An If or a Switch decides with rules. A rule can read a block's result or exit code, or **a value**: an input, a result of an earlier block, a setting of another block, or an expression. Its operators fit what it reads:
+A While goes on while one yes/no expression holds; see [Loops and calls](loops-and-calls.md#the-while-condition). An If or a Switch decides with rules. Each rule has three fields:
 
-| What it reads | Operators                                                            |
-| ------------- | -------------------------------------------------------------------- |
-| A number      | is, is not, greater than, less than, at least, at most               |
-| Text          | is, is not, contains, starts with, ends with, is empty, is not empty |
-| A path        | As text, and exists, does not exist                                  |
-| Yes or no     | is yes, is no, is, is not                                            |
-| A list        | contains, is empty, is not empty                                     |
+- **Value** is what the rule reads, chosen from a list that narrows as you type, or with the pick-whip beside it. The list holds only what is known before the block: the automation's inputs, the values of the loops around it, and for each block before it how it ended (its result), the exit code of a run block, its results and its settings. Typing `=` writes an expression instead.
+- **Compare** offers only the operators that fit the value.
+- **With** is what the rule compares with: typed, or linked by typing `=` or with its pick-whip. A result compares with completed, failed or skipped.
 
-What a rule compares with can be typed, or start with `=` to be a link or an expression.
+The operators that fit each kind of value:
+
+| What it reads | Compare                                                                                                                        | With                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------- |
+| A result      | is, is not                                                                                                                     | completed, failed, skipped |
+| An exit code  | is, is not, greater than, less than, at least, at most                                                                         | a whole number, or linked  |
+| A number      | is, is not, greater than, less than, at least, at most                                                                         | a number, or linked        |
+| Text          | is, is not, contains, does not contain, starts with, does not start with, ends with, does not end with, is empty, is not empty | text, or linked            |
+| A path        | As text, and exists, does not exist                                                                                            | text, or linked            |
+| Yes or no     | is, is not                                                                                                                     | yes or no, or linked       |
+| A list        | contains, does not contain, is empty, is not empty                                                                             | text, or linked            |
+
+Is empty, is not empty, exists and does not exist compare with nothing. To work with how many items a list has, read `length(...)` of it in Value. Files that say `is-true` or `is-false` still work, and the editor shows them as is with Yes or No.
+
+Right-click a rule and choose **Write as expression** to turn it into one yes/no expression, such as `steps.Scan.outputs.errors > 0`, which can then say more than one rule can. **Use fields** turns it back into fields when it still has the shape of one rule.
 
 ## In the file
 
@@ -132,6 +143,14 @@ values:
   file: { expression: inputs.file }
   width: { expression: convert.width * 2 }
   title: 'A plain text value'
+```
+
+Rules keep what they compare with the same way, and a rule written as an expression is kept whole:
+
+```yaml
+rules:
+  - { block: Scan, field: exit-code, operator: greater-than, value: { expression: inputs.limit } }
+  - { field: expression, read: { expression: 'steps.Scan.outputs.errors > 0' } }
 ```
 
 Plain text values keep `{{...}}` references, such as `'{{run.folder}}/report.csv'`, as earlier versions wrote them.

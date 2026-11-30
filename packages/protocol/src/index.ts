@@ -61,6 +61,7 @@ export {
   SWITCH_CASES_MAX,
   UNARY_VALUE_RULE_OPERATORS,
   VALUE_RULE_OPERATORS,
+  EXIT_CODE_OPERATORS,
   WAIT_SECONDS_MAX,
   automationFileSchema,
   automationRuleIssues,
@@ -95,6 +96,7 @@ export type {
   ScheduleDay,
   StartBlock,
   ValueRule,
+  ExpressionRule,
   ValueRuleOperator,
 } from './automation.js';
 export {

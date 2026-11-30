@@ -50,4 +50,10 @@ export {
   targetsOf,
 } from './names.js';
 export type { ExpressionPlace, LinkUse, LoopValue, NameTarget, PlacedExpression } from './names.js';
-export { comparable, comparedType, operatorsFor, valueRuleHolds } from './rules.js';
+export {
+  acceptsOperator,
+  comparable,
+  comparedType,
+  operatorsFor,
+  valueRuleHolds,
+} from './rules.js';

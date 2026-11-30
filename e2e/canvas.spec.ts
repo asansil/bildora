@@ -172,10 +172,11 @@ test('a decision is built with the mouse, and the run shows the path it took', a
   await library.getByRole('button', { name: 'Extract' }).click();
   await library.getByRole('button', { name: 'If', exact: true }).click();
   await expect(settings).toHaveAttribute('data-block-id', 'If1');
-  await settings.getByLabel('Read').selectOption({ label: 'Its exit code' });
-  await settings.getByLabel('With').fill('0');
-  await expect(settings.getByTestId('condition-sentence')).toHaveText(
-    'If the exit code of Extract1 is 0',
+  await settings.getByRole('combobox', { name: 'Value' }).click();
+  await settings.getByRole('option', { name: 'exit code, whole number' }).click();
+  await settings.getByLabel('With', { exact: true }).fill('0');
+  await expect(settings.getByRole('combobox', { name: 'Value' })).toHaveValue(
+    'Extract1 › exit code',
   );
   // The If's first free output is True; with True taken, the next block goes on False.
   await library.getByRole('button', { name: 'Report' }).click();

@@ -49,6 +49,8 @@ export type NameTarget =
    * `skipped` when it did not run.
    */
   | { readonly kind: 'result'; readonly block: string }
+  /** The exit code an earlier run block left: `steps.Check1.exitCode`. */
+  | { readonly kind: 'exit-code'; readonly block: string }
   /** The run's own folder: `run.folder`. */
   | { readonly kind: 'run-folder' }
   /** A path variable of this computer: `paths.data`. */
@@ -72,12 +74,15 @@ export function targetOf(name: NameNode): NameTarget {
       if (third === 'result' && name.parts.length === 3 && second !== undefined) {
         return { kind: 'result', block: second };
       }
+      if (third === 'exitCode' && name.parts.length === 3 && second !== undefined) {
+        return { kind: 'exit-code', block: second };
+      }
       // The blocks come first, then `outputs`, the output, and maybe a field of it.
       const at = name.parts.indexOf('outputs', 2);
       const [block, ...inner] = at < 0 ? [] : name.parts.slice(1, at);
       const [output, field, ...rest] = at < 0 ? [] : name.parts.slice(at + 1);
       if (block === undefined || output === undefined || rest.length > 0) {
-        throw wrong('steps.extract.outputs.csv or steps.extract.result');
+        throw wrong('steps.extract.outputs.csv, steps.extract.result or steps.extract.exitCode');
       }
       return {
         kind: 'output',
@@ -169,15 +174,17 @@ function conditionExpressions(
   caseId: string | undefined,
 ): PlacedExpression[] {
   return condition.rules.flatMap((rule, index) => {
-    if (rule.field !== 'value') return [];
+    if (rule.field === 'result') return [];
     const base = {
       kind: 'rule' as const,
       index,
       ...(caseId === undefined ? {} : { case: caseId }),
     };
-    const found: PlacedExpression[] = [
-      { block, place: { ...base, side: 'read' }, expression: rule.read.expression },
-    ];
+    const found: PlacedExpression[] =
+      rule.field === 'exit-code'
+        ? []
+        : [{ block, place: { ...base, side: 'read' }, expression: rule.read.expression }];
+    if (rule.field === 'expression') return found;
     if (isExpressionValue(rule.value)) {
       found.push({ block, place: { ...base, side: 'value' }, expression: rule.value.expression });
     }
@@ -343,7 +350,7 @@ export function renameInExpression(
     const at =
       target.kind === 'link'
         ? 0
-        : target.kind === 'output' || target.kind === 'result'
+        : target.kind === 'output' || target.kind === 'result' || target.kind === 'exit-code'
           ? 1
           : undefined;
     if (at === undefined) continue;
@@ -392,7 +399,18 @@ export function editBlockExpressions<Block extends AutomationBlock>(
   const condition = (rules: AutomationCondition): AutomationCondition => ({
     ...rules,
     rules: rules.rules.map((rule) => {
-      if (rule.field !== 'value') return rule;
+      switch (rule.field) {
+        case 'result':
+          return rule;
+        case 'exit-code':
+          return isExpressionValue(rule.value)
+            ? { ...rule, value: { expression: edit(rule.value.expression) } }
+            : rule;
+        case 'expression':
+          return { ...rule, read: { expression: edit(rule.read.expression) } };
+        case 'value':
+          break;
+      }
       const compared = value(rule.value);
       return {
         ...rule,

@@ -6,6 +6,7 @@ import {
   EXPRESSION_TEXT_MAX,
   ExpressionError,
   evaluateExpression,
+  expressionsOfBlock,
   fitsParameter,
   linkCycles,
   linkUses,
@@ -327,6 +328,13 @@ describe('names', () => {
     expect(renameInExpression('steps.Check1.result == "failed"', () => 'Check2')).toBe(
       'steps.Check2.result == "failed"',
     );
+    expect(targetOf(nameOf('steps.Check1.exitCode'))).toEqual({
+      kind: 'exit-code',
+      block: 'Check1',
+    });
+    expect(renameInExpression('steps.Check1.exitCode > 2', () => 'Check2')).toBe(
+      'steps.Check2.exitCode > 2',
+    );
     expect(targetOf(nameOf('run.folder'))).toEqual({ kind: 'run-folder' });
     expect(targetOf(nameOf('paths.data'))).toEqual({ kind: 'path-variable', name: 'data' });
     expect(() => targetOf(nameOf('steps.x.y'))).toThrow(/steps.extract.outputs.csv/);
@@ -457,5 +465,39 @@ describe('names', () => {
     expect(check).toMatchObject({
       condition: { rules: [{ read: { expression: 'c.w' }, value: { expression: 'first.z' } }] },
     });
+  });
+
+  it('renames ids in rules written as expressions and in exit codes compared with one', () => {
+    const check: AutomationBlock = {
+      id: 'check',
+      type: 'if',
+      condition: {
+        match: 'all',
+        rules: [
+          { field: 'expression', read: { expression: 'steps.a.exitCode == 0' } },
+          {
+            block: 'a',
+            field: 'exit-code',
+            operator: 'equals',
+            value: { expression: 'steps.b.exitCode' },
+          },
+        ],
+      },
+    };
+    const renamed = renameInBlockExpressions(check, (id) =>
+      id === 'a' || id === 'b' ? `${id}2` : undefined,
+    );
+    expect(renamed).toMatchObject({
+      condition: {
+        rules: [
+          { read: { expression: 'steps.a2.exitCode == 0' } },
+          { block: 'a', value: { expression: 'steps.b2.exitCode' } },
+        ],
+      },
+    });
+    expect(expressionsOfBlock(check).map(({ expression }) => expression)).toEqual([
+      'steps.a.exitCode == 0',
+      'steps.b.exitCode',
+    ]);
   });
 });

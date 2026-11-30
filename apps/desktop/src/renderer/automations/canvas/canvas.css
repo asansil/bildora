@@ -980,10 +980,6 @@
   border-radius: var(--bildora-radius-md);
 }
 
-.condition-sentence {
-  color: var(--bildora-text-muted);
-}
-
 .choice-list {
   list-style: none;
   margin: 0 0 var(--bildora-space-3);
@@ -1281,7 +1277,7 @@
   position: relative;
 }
 
-.block-tab-panel .field:has(.field-hint) .field-label {
+.block-tab-panel .field:has(.field-hint:not(:empty)) .field-label {
   cursor: help;
 }
 
@@ -1315,6 +1311,12 @@
 
 .block-tab-panel .field:has(.field-label:hover) .field-hint {
   display: block;
+}
+
+/* A field with nothing to say about itself shows no empty box. */
+.block-tab-panel .field .field-hint:empty,
+.block-tab-panel .field:has(.field-label:hover) .field-hint:empty {
+  display: none;
 }
 
 [data-tip] {

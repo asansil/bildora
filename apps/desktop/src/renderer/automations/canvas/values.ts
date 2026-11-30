@@ -5,6 +5,7 @@
  */
 import {
   ExpressionError,
+  buildGraph,
   endGuarantee,
   evaluateExpression,
   expressionsOf,
@@ -15,6 +16,7 @@ import {
   isLoopType,
   loopChain,
   parseCached,
+  reachableFrom,
   runtimeText,
   targetOf,
   targetsOf,
@@ -237,8 +239,16 @@ export interface ValueChoice {
   readonly pick?: PathPick;
   /** For a field of a JSON output, the field's own name, shown under its output. */
   readonly field?: string;
+  /** For a rule, that it reads how the block ended or the exit code it left. */
+  readonly reads?: 'result' | 'exit-code';
   /** Whether it fits where it would go. A value that does not fit is offered disabled. */
   readonly fits: boolean;
+}
+
+/** The kind a list shows beside a value, such as `whole number`, `folder` or `outcome`. */
+export function choiceKind(choice: ValueChoice): string {
+  if (choice.reads === 'result') return t('canvas.valueType.outcome');
+  return t(`canvas.valueType.${choice.pick ?? choice.type}`);
 }
 
 const FIELD_TYPES: Readonly<Record<OutputFieldView['type'], ValueType>> = {
@@ -410,6 +420,56 @@ export function valueChoices(
 }
 
 /**
+ * What a rule of an If or a Switch in `blockId` can read: the values of `valueChoices`, with settings
+ * only of blocks that come before it, and for each block before it how it ended and, for a run block
+ * that runs on every path into it, its exit code. Those two come first among a block's results.
+ */
+export function ruleChoices(context: ValueContext, blockId: string): readonly ValueChoice[] {
+  const graph = buildGraph(context);
+  const certain = guarantees(context).get(blockId) ?? { completed: new Set(), ran: new Set() };
+  const before = new Set([
+    ...certain.ran,
+    ...certain.completed,
+    ...context.blocks
+      .filter(({ id }) => id !== blockId && reachableFrom(graph, id).has(blockId))
+      .map(({ id }) => id),
+  ]);
+  const loops = readerLoops(context.blocks, blockId);
+  const outcomes = context.blocks.flatMap((block): ValueChoice[] => {
+    if (block.type === 'start' || block.id === blockId || !before.has(block.id)) return [];
+    // How a block ended is one value, so it cannot come from another loop's rounds.
+    if (loopChain(context.blocks, block.id).some((loop) => !loops.includes(loop))) return [];
+    const result: ValueChoice = {
+      group: 'result',
+      block: block.id,
+      label: t('canvas.choiceResult'),
+      expression: `steps.${block.id}.result`,
+      type: 'text',
+      reads: 'result',
+      fits: true,
+    };
+    if (block.type !== 'run' || !certain.ran.has(block.id)) return [result];
+    return [
+      result,
+      {
+        group: 'result',
+        block: block.id,
+        label: t('canvas.choiceExitCode'),
+        expression: `steps.${block.id}.exitCode`,
+        type: 'integer',
+        reads: 'exit-code',
+        fits: true,
+      },
+    ];
+  });
+  const values = valueChoices(context, blockId).filter(
+    (choice) =>
+      choice.group !== 'setting' || (choice.block !== undefined && before.has(choice.block)),
+  );
+  return [...outcomes, ...values];
+}
+
+/**
  * The type an expression gives, as far as the flow being edited tells, or undefined when it cannot
  * be worked out, which a problem of the flow then explains.
  */
@@ -482,6 +542,11 @@ export function expressionType(
           case 'result':
             if (!context.blocks.some(({ id }) => id === target.block)) throw unknown(name);
             return 'text';
+          case 'exit-code':
+            if (!context.blocks.some(({ id, type }) => id === target.block && type === 'run')) {
+              throw unknown(name);
+            }
+            return 'integer';
           case 'loop': {
             const [nearest] = loops;
             if (nearest === undefined) throw unknown(name);

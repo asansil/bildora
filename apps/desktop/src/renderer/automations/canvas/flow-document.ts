@@ -1109,7 +1109,9 @@ function renamedCondition(
   return {
     ...condition,
     rules: condition.rules.map((rule) =>
-      rule.field === 'value' ? rule : { ...rule, block: ids.get(rule.block) ?? rule.block },
+      rule.field === 'value' || rule.field === 'expression'
+        ? rule
+        : { ...rule, block: ids.get(rule.block) ?? rule.block },
     ),
   };
 }

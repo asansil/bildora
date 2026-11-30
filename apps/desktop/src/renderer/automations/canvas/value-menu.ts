@@ -1,5 +1,6 @@
 import { t } from '../../../shared/i18n/translate.js';
 import type { MenuEntry } from '../../shell/menu-model.js';
+import { choiceKind } from './values.js';
 import type { ValueChoice } from './values.js';
 
 /** Submenus, one per block, of the choices that come from blocks. */
@@ -84,7 +85,7 @@ export function blockMenuItems(
     { heading },
     ...items.map((choice): MenuEntry => ({
       label: choice.field ?? choice.label,
-      detail: t(`canvas.valueType.${choice.pick ?? choice.type}`),
+      detail: choiceKind(choice),
       ...(choice.field === undefined ? {} : { nested: true }),
       ...(choice.fits ? {} : { disabled: true }),
       run: () => {

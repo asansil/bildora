@@ -1668,6 +1668,70 @@ input[type='radio'] {
   color: var(--bildora-text-muted);
 }
 
+/* A value a rule reads: a list that narrows as the person types, opened by the field or its arrow. */
+.value-picker-anchor {
+  position: relative;
+}
+
+.value-picker-row {
+  align-items: stretch;
+  gap: 0;
+}
+
+.value-picker-input {
+  flex: 1;
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.value-picker-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  padding: 0;
+  color: var(--bildora-text-muted);
+  background: var(--bildora-surface-frame);
+  border: 1px solid var(--bildora-border);
+  border-left: 0;
+  border-radius: 0 var(--bildora-radius-sm) var(--bildora-radius-sm) 0;
+}
+
+.value-picker-list {
+  max-height: 300px;
+}
+
+/* Each block of the list, and the parts of it, as titles that cannot be chosen. */
+.expression-suggestions li.value-picker-group {
+  padding-top: var(--bildora-space-2);
+  font-weight: var(--bildora-weight-semibold);
+}
+
+.value-picker-list li.menu-section-title {
+  padding: 2px var(--bildora-space-2);
+}
+
+.expression-suggestions li.value-picker-group:hover,
+.value-picker-list li.menu-section-title:hover,
+.value-picker-list li.is-disabled:hover {
+  background: transparent;
+}
+
+.value-picker-list li.is-disabled {
+  color: var(--bildora-text-muted);
+}
+
+/* A field of a JSON output, under its output. */
+.value-picker-list li.is-nested .value-picker-label {
+  padding-left: var(--bildora-space-4);
+}
+
+.value-picker-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* The inputs of the Start block. */
 .start-inputs {
   display: grid;

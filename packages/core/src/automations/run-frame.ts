@@ -232,6 +232,7 @@ export function frameValues(environment: ValueEnvironment): FrameValues {
       inputs: environment.inputs,
       output: (block, output, field, inner) => outputValue(frame, block, output, field, inner),
       result: (block) => resultOf(frame, block)?.result ?? 'skipped',
+      exitCode: (block) => resultOf(frame, block)?.exitCode,
       emptyOutput: (name) => {
         // After a loop that ran no rounds, or whose rounds all left nothing, its body reads as empty
         // lists.
