@@ -10,6 +10,9 @@ export {
   MANIFEST_SCHEMA_VERSION,
   OUTPUT_FIELD_TYPES,
   OUTPUT_FIELDS_MAX,
+  PATH_EXTENSION_PATTERN,
+  PATH_EXTENSIONS_MAX,
+  PATH_PICKS,
   PERMISSIONS,
   STDIN_SCRIPT_MAX_ENTRIES,
   STDIN_TIMEOUT_DEFAULT_SECONDS,
@@ -18,6 +21,7 @@ export {
   toolManifestSchema,
 } from './manifest.js';
 export type {
+  PathPick,
   Permission,
   ToolCommand,
   ToolJsonOutput,

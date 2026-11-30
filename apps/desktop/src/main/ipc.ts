@@ -33,6 +33,7 @@ import {
   pathVariableNameSchema,
   pathVariableSchema,
   pickFolderSchema,
+  pickPathSchema,
   preferencesSchema,
   registerToolsSchema,
   removeProfileSchema,
@@ -172,11 +173,28 @@ export function registerIpc(context: IpcContext): void {
     event.sender[command]();
   });
 
-  handle(CHANNELS.shellPickPath, noInputSchema, async (_input, event) => {
-    const { filePaths } = await dialog.showOpenDialog(dialogWindow(event), {
-      title: t('dialog.pickPath'),
-      properties: ['openFile'],
-    });
+  handle(CHANNELS.shellPickPath, pickPathSchema, async ({ pick, extensions }, event) => {
+    const { filePaths } = await dialog.showOpenDialog(
+      dialogWindow(event),
+      pick === 'folder'
+        ? { title: t('dialog.pickPathFolder'), properties: ['openDirectory'] }
+        : {
+            title: t('dialog.pickPath'),
+            properties: ['openFile'],
+            ...(extensions === undefined || extensions.length === 0
+              ? {}
+              : {
+                  filters: [
+                    {
+                      name: t('dialog.allowedFiles', {
+                        extensions: extensions.map((extension) => `.${extension}`).join(', '),
+                      }),
+                      extensions: [...extensions],
+                    },
+                  ],
+                }),
+          },
+    );
     return filePaths[0];
   });
 

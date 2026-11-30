@@ -2,7 +2,7 @@ import { Fragment, useId } from 'react';
 import type { ReactNode } from 'react';
 import { t } from '../../shared/i18n/translate.js';
 import type { MessageKey } from '../../shared/i18n/translate.js';
-import type { ParameterView } from '../../shared/ipc-contract.js';
+import type { ParameterView, PathRequest } from '../../shared/ipc-contract.js';
 import type { FormValue, FormValues } from './parameter-form.js';
 
 /** A value a field gets when it is left empty, such as from a profile, and where it comes from. */
@@ -159,6 +159,14 @@ function Field({
   );
 }
 
+/** What Browse asks for on a path field: a folder, or a file with the parameter's extensions. */
+export function pathRequest(parameter: ParameterView): PathRequest {
+  if (parameter.pick === 'folder') return { pick: 'folder' };
+  return parameter.extensions === undefined
+    ? { pick: 'file' }
+    : { pick: 'file', extensions: [...parameter.extensions] };
+}
+
 interface ParameterFormProps {
   readonly parameters: readonly ParameterView[];
   readonly values: FormValues;
@@ -166,7 +174,8 @@ interface ParameterFormProps {
   readonly savedSecrets: readonly string[];
   readonly disabled: boolean;
   readonly onChange: (name: string, value: FormValue) => void;
-  readonly onBrowse: (name: string) => void;
+  /** Opens the dialog for a path field, for what the parameter says it takes. */
+  readonly onBrowse: (name: string, request: PathRequest) => void;
   readonly onForget: (name: string) => void;
   readonly pathControl?: (name: string) => ReactNode;
   /** A control to show instead of a field, such as one whose value is worked out from others. */
@@ -209,7 +218,7 @@ export function ParameterForm({
               onChange(name, value);
             }}
             onBrowse={() => {
-              onBrowse(name);
+              onBrowse(name, pathRequest(parameter));
             }}
             onForget={() => {
               onForget(name);

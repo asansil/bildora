@@ -94,6 +94,10 @@ export function viewOfParameter(parameter: DeclaredParameter): ParameterView {
     ...(description === undefined ? {} : { description }),
     ...(parameter.default === undefined ? {} : { default: parameter.default }),
     ...(type === 'choice' ? { choices: parameter.choices } : {}),
+    ...(type === 'path' && parameter.pick !== undefined ? { pick: parameter.pick } : {}),
+    ...(type === 'path' && parameter.extensions !== undefined
+      ? { extensions: parameter.extensions }
+      : {}),
     ...(type === 'string' && parameter.secret ? { secret: true } : {}),
   };
 }

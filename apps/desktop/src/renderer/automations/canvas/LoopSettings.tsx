@@ -206,7 +206,7 @@ export function ForSettings({
                     title={t('canvas.browseFolder')}
                     onClick={() => {
                       void api
-                        .pickPath()
+                        .pickPath({ pick: 'folder' })
                         .then((path) => {
                           if (path === undefined) return;
                           setFolderText(path);

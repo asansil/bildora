@@ -19,12 +19,14 @@ parameters:
   - name: file
     type: path
     label: File
+    extensions: [txt, log, md, csv]
     description: The text file to check.
     required: true
     flag: --file
   - name: out
     type: path
     label: Summary folder
+    pick: folder
     description: Where summary.json goes.
     required: true
     flag: --out

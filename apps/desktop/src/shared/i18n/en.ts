@@ -971,7 +971,12 @@ export const en = {
   'canvas.inputLabel': 'Label',
   'canvas.inputType': 'Kind of value',
   'canvas.inputType.string': 'Text',
-  'canvas.inputType.path': 'File or folder',
+  'canvas.inputType.file': 'File',
+  'canvas.inputType.folder': 'Folder',
+  'canvas.inputExtensions': 'Allowed extensions',
+  'canvas.inputExtensionsAny': 'Any file',
+  'canvas.inputExtensionsHint':
+    'Browse shows only these. Separate several with commas, such as txt, json. Leave it empty for any file.',
   'canvas.inputType.integer': 'Whole number',
   'canvas.inputType.number': 'Number',
   'canvas.inputType.boolean': 'Yes or no',
@@ -1171,6 +1176,8 @@ export const en = {
   'dialog.pickFolder': 'Choose a folder to import',
   'dialog.programs': 'Programs and scripts',
   'dialog.pickPath': 'Choose a file',
+  'dialog.pickPathFolder': 'Choose a folder',
+  'dialog.allowedFiles': 'Allowed files ({extensions})',
   'dialog.pickLogo': 'Choose a logo',
   'dialog.images': 'Images',
 

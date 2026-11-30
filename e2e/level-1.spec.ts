@@ -8,6 +8,7 @@ import { startTrace, stopTraces } from './fixtures/trace.js';
 
 const MANIFEST = resolve('examples/level-1-file-report/tool.yaml');
 const MENU_MANIFEST = resolve('examples/level-1-menu-cli/tool.yaml');
+const CHECK_MANIFEST = resolve('examples/level-1-file-check/tool.yaml');
 const SECRET = 'e2e-Secret-Value-4711';
 
 function electronEnvironment(extra: Record<string, string>): Record<string, string> {
@@ -384,5 +385,44 @@ test('answers a console menu by hand or with the script, and remembers the choic
   ).toBeVisible();
   await expect(second.window.getByLabel('Answer with the script')).toBeChecked();
   await expect(second.window.getByLabel('Name (required)')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('Browse picks a folder for a path that names one, and a file of the allowed kinds otherwise', async () => {
+  const { app, window } = await launchShell();
+  await stubPicker(app, [CHECK_MANIFEST]);
+  await window.getByRole('menuitem', { name: 'File' }).click();
+  await window.getByRole('menuitem', { name: 'Add a tool…' }).click();
+  await window.getByRole('button', { name: 'Import 1 tool' }).click();
+  await expect(window.getByRole('heading', { name: 'File Check', level: 1 })).toBeVisible();
+
+  // Each Browse answers with what was asked for, so the field shows which dialog opened.
+  await app.evaluate(
+    ({ dialog }, base) => {
+      dialog.showOpenDialog = (...args: unknown[]) => {
+        const options = args.at(-1) as {
+          properties?: string[];
+          filters?: { extensions: string[] }[];
+        };
+        const kind = options.properties?.includes('openDirectory') ? 'folder' : 'file';
+        const allowed = options.filters?.map(({ extensions }) => extensions.join('-')) ?? ['any'];
+        return Promise.resolve({
+          canceled: false,
+          filePaths: [`${base}-${kind}-${allowed.join('+')}`],
+        });
+      };
+    },
+    join(folder, 'picked'),
+  );
+  // The fields come in the manifest's order: File, then Summary folder.
+  const browse = window.getByRole('button', { name: 'Browse…' });
+  await browse.nth(0).click();
+  await expect(window.getByLabel('File (required)')).toHaveValue(
+    `${join(folder, 'picked')}-file-txt-log-md-csv`,
+  );
+  await browse.nth(1).click();
+  await expect(window.getByLabel('Summary folder (required)')).toHaveValue(
+    `${join(folder, 'picked')}-folder-any`,
+  );
   expect(problems).toEqual([]);
 });

@@ -3,7 +3,14 @@ import { graphIssues } from './automation-graph.js';
 import type { GraphIssue } from './automation-graph.js';
 import { automationProblem } from './automation-problems.js';
 import type { AutomationProblemCode, AutomationProblemParams } from './automation-problems.js';
-import { IDENTIFIER_MAX_LENGTH, IDENTIFIER_PATTERN, NAME_PATTERN } from './manifest.js';
+import {
+  IDENTIFIER_MAX_LENGTH,
+  IDENTIFIER_PATTERN,
+  NAME_PATTERN,
+  PATH_FOLDER_EXTENSIONS,
+  pathFields,
+  pathFieldsFit,
+} from './manifest.js';
 
 /** Automation format this build reads and writes: blocks and connections. */
 export const AUTOMATION_SCHEMA_VERSION = 2;
@@ -152,7 +159,14 @@ const inputFields = {
 /** A value the automation asks for when it starts. Inputs are never secret, since files are shared. */
 const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...inputFields, type: z.literal('string'), default: z.string().optional() }),
-  z.strictObject({ ...inputFields, type: z.literal('path'), default: z.string().optional() }),
+  z
+    .strictObject({
+      ...inputFields,
+      type: z.literal('path'),
+      ...pathFields,
+      default: z.string().optional(),
+    })
+    .refine(pathFieldsFit, { message: PATH_FOLDER_EXTENSIONS, path: ['extensions'] }),
   z.strictObject({ ...inputFields, type: z.literal('integer'), default: z.int().optional() }),
   z.strictObject({ ...inputFields, type: z.literal('number'), default: z.number().optional() }),
   z.strictObject({ ...inputFields, type: z.literal('boolean'), default: z.boolean().optional() }),

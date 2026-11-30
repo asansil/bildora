@@ -476,7 +476,10 @@ test('a new automation asks for its inputs on its first Run, and a block is name
   await settings(window).getByRole('button', { name: 'Add input' }).click();
   const input = settings(window).getByTestId('start-input');
   await input.getByLabel('Name', { exact: true }).fill('target');
-  await input.getByLabel('Kind of value').selectOption({ label: 'File or folder' });
+  await input.getByLabel('Kind of value').selectOption({ label: 'Folder' });
+  await expect(input.getByLabel('Allowed extensions')).toHaveCount(0);
+  await input.getByLabel('Kind of value').selectOption({ label: 'File' });
+  await input.getByLabel('Allowed extensions').fill('.txt, log');
   await input.getByLabel('Must be given').check();
 
   await window.getByRole('button', { name: 'Save and run', exact: true }).click();

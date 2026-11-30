@@ -594,9 +594,9 @@ export function RunFields<Block extends ValuesBlock>({
             savedSecrets={[]}
             disabled={false}
             onChange={setValue}
-            onBrowse={(name) => {
+            onBrowse={(name, request) => {
               void api
-                .pickPath()
+                .pickPath(request)
                 .then((path) => {
                   if (path !== undefined) setValue(name, path);
                 })

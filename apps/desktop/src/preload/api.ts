@@ -10,6 +10,7 @@ import type {
   AutomationView,
   DetectionView,
   EditCommand,
+  PathRequest,
   HistoryAutomationRunView,
   HistoryEntryView,
   HistoryRecordView,
@@ -39,8 +40,8 @@ export interface ShellApi {
   shellInfo(): Promise<ShellInfo>;
   quit(): Promise<void>;
   edit(command: EditCommand): Promise<void>;
-  /** Asks the user for a file, for a path field of a form. */
-  pickPath(): Promise<string | undefined>;
+  /** Asks the user for a file or a folder, for a path field of a form. */
+  pickPath(request: PathRequest): Promise<string | undefined>;
   listTools(): Promise<ToolCatalog>;
   pickFiles(): Promise<DetectionView | undefined>;
   pickFolder(recursive: boolean): Promise<DetectionView | undefined>;
