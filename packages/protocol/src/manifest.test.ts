@@ -15,11 +15,18 @@ const levelOne = {
   interpreter: 'python',
   run: { program: 'tool.py', args: ['--strict'] },
   parameters: [
-    { name: 'input', type: 'path', label: 'Input', required: true, flag: '--input' },
+    {
+      name: 'input',
+      type: 'path',
+      label: 'Input',
+      extensions: ['csv', 'TXT'],
+      required: true,
+      flag: '--input',
+    },
     { name: 'token', type: 'string', label: 'Token', secret: true },
     { name: 'mode', type: 'choice', label: 'Mode', choices: ['a', 'b'], default: 'a' },
     { name: 'verbose', type: 'boolean', label: 'Verbose', flag: '-v' },
-    { name: 'out', type: 'path', label: 'Output', flag: '/out' },
+    { name: 'out', type: 'path', label: 'Output', pick: 'folder', flag: '/out' },
   ],
   outputs: [
     { name: 'csv', param: 'out' },
@@ -121,6 +128,51 @@ describe('toolManifestSchema', () => {
     ['an unknown leftover policy', { ...levelZero, leftoverProcesses: 'maybe' }],
     ['parameters at level 0', { ...levelZero, parameters: [] }],
     ['level 1 without a command', { ...base, level: 1 }],
+    [
+      'a path that picks something other than a file or a folder',
+      {
+        ...base,
+        level: 1,
+        run: { program: 'a' },
+        parameters: [{ name: 'p', type: 'path', label: 'P', pick: 'drive' }],
+      },
+    ],
+    [
+      'a folder that lists extensions',
+      {
+        ...base,
+        level: 1,
+        run: { program: 'a' },
+        parameters: [{ name: 'p', type: 'path', label: 'P', pick: 'folder', extensions: ['log'] }],
+      },
+    ],
+    [
+      'an extension written with its dot',
+      {
+        ...base,
+        level: 1,
+        run: { program: 'a' },
+        parameters: [{ name: 'p', type: 'path', label: 'P', extensions: ['.log'] }],
+      },
+    ],
+    [
+      'an empty list of extensions',
+      {
+        ...base,
+        level: 1,
+        run: { program: 'a' },
+        parameters: [{ name: 'p', type: 'path', label: 'P', extensions: [] }],
+      },
+    ],
+    [
+      'a pick on a parameter that is not a path',
+      {
+        ...base,
+        level: 1,
+        run: { program: 'a' },
+        parameters: [{ name: 's', type: 'string', label: 'S', pick: 'folder' }],
+      },
+    ],
     ['a level 2 manifest', levelTwo],
     [
       'a boolean without a flag',

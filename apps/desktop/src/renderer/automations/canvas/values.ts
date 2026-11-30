@@ -5,6 +5,7 @@
  */
 import {
   ExpressionError,
+  buildGraph,
   endGuarantee,
   evaluateExpression,
   expressionsOf,
@@ -15,6 +16,7 @@ import {
   isLoopType,
   loopChain,
   parseCached,
+  reachableFrom,
   runtimeText,
   targetOf,
   targetsOf,
@@ -30,6 +32,7 @@ import type {
   LoopValue,
   NameNode,
   ParameterKind,
+  PathPick,
   RuntimeValue,
   ValueType,
 } from '@bildora/protocol';
@@ -232,8 +235,20 @@ export interface ValueChoice {
   /** What goes after `=`, such as `convert.file`. */
   readonly expression: string;
   readonly type: ValueType;
+  /** For a path, whether it names a file or a folder, when the flow tells. */
+  readonly pick?: PathPick;
+  /** For a field of a JSON output, the field's own name, shown under its output. */
+  readonly field?: string;
+  /** For a rule, that it reads how the block ended or the exit code it left. */
+  readonly reads?: 'result' | 'exit-code';
   /** Whether it fits where it would go. A value that does not fit is offered disabled. */
   readonly fits: boolean;
+}
+
+/** The kind a list shows beside a value, such as `whole number`, `folder` or `outcome`. */
+export function choiceKind(choice: ValueChoice): string {
+  if (choice.reads === 'result') return t('canvas.valueType.outcome');
+  return t(`canvas.valueType.${choice.pick ?? choice.type}`);
 }
 
 const FIELD_TYPES: Readonly<Record<OutputFieldView['type'], ValueType>> = {
@@ -244,6 +259,21 @@ const FIELD_TYPES: Readonly<Record<OutputFieldView['type'], ValueType>> = {
   boolean: 'boolean',
   list: 'list',
 };
+
+/** A path names a file unless it says otherwise, as Browse does. */
+function pathPick(type: ValueType, pick: PathPick | undefined): { pick?: PathPick } {
+  return type === 'path' ? { pick: pick ?? 'file' } : {};
+}
+
+/**
+ * Whether a value fits a parameter: by type, and for paths also as a file or a folder, when both
+ * sides say which. A path from a JSON output does not say, so it fits either.
+ */
+export function choiceFits(choice: ValueChoice, parameter: ParameterView): boolean {
+  if (!fitsParameter(choice.type, parameter.type)) return false;
+  if (choice.type !== 'path' || parameter.type !== 'path' || choice.pick === undefined) return true;
+  return choice.pick === (parameter.pick ?? 'file');
+}
 
 /**
  * Everything a value of `blockId` can read: the automation's inputs, results of blocks that finish
@@ -263,6 +293,7 @@ export function valueChoices(
       label: input.label ?? input.name,
       expression: `inputs.${input.name}`,
       type,
+      ...pathPick(type, input.type === 'path' ? input.pick : undefined),
       fits: fits(type),
     };
   });
@@ -284,6 +315,8 @@ export function valueChoices(
         label: t(`canvas.loopValue.${value}`),
         expression: depth === 0 ? `loop.${value}` : `${loop}.${value}`,
         type,
+        // A folder loop goes through files, in the round's folder.
+        ...pathPick(type, value === 'folder' ? 'folder' : 'file'),
         fits: fits(type),
       };
     }),
@@ -295,6 +328,7 @@ export function valueChoices(
     expression: string,
     type: ValueType,
     each: 'one' | 'list',
+    field?: string,
   ): ValueChoice => {
     const read = each === 'list' ? 'list' : type;
     return {
@@ -303,6 +337,9 @@ export function valueChoices(
       label: each === 'list' ? t('canvas.eachRound', { label }) : label,
       expression,
       type: read,
+      ...(field === undefined
+        ? {}
+        : { field: each === 'list' ? t('canvas.eachRound', { label: field }) : field }),
       fits: fits(read),
     };
   };
@@ -349,6 +386,7 @@ export function valueChoices(
             `${base}.${field.name}`,
             FIELD_TYPES[field.type],
             each,
+            field.name,
           ),
         );
       return [whole, ...fields];
@@ -365,6 +403,7 @@ export function valueChoices(
             label: parameter.label,
             expression: `${block.id}.${parameter.name}`,
             type,
+            ...pathPick(type, parameter.pick),
             fits: fits(type),
           };
         }),
@@ -374,9 +413,60 @@ export function valueChoices(
     label: t('automation.runFolder'),
     expression: 'run.folder',
     type: 'path',
+    pick: 'folder',
     fits: fits('path'),
   };
   return [folder, ...inputs, ...loopValues, ...results, ...settings];
+}
+
+/**
+ * What a rule of an If or a Switch in `blockId` can read: the values of `valueChoices`, with settings
+ * only of blocks that come before it, and for each block before it how it ended and, for a run block
+ * that runs on every path into it, its exit code. Those two come first among a block's results.
+ */
+export function ruleChoices(context: ValueContext, blockId: string): readonly ValueChoice[] {
+  const graph = buildGraph(context);
+  const certain = guarantees(context).get(blockId) ?? { completed: new Set(), ran: new Set() };
+  const before = new Set([
+    ...certain.ran,
+    ...certain.completed,
+    ...context.blocks
+      .filter(({ id }) => id !== blockId && reachableFrom(graph, id).has(blockId))
+      .map(({ id }) => id),
+  ]);
+  const loops = readerLoops(context.blocks, blockId);
+  const outcomes = context.blocks.flatMap((block): ValueChoice[] => {
+    if (block.type === 'start' || block.id === blockId || !before.has(block.id)) return [];
+    // How a block ended is one value, so it cannot come from another loop's rounds.
+    if (loopChain(context.blocks, block.id).some((loop) => !loops.includes(loop))) return [];
+    const result: ValueChoice = {
+      group: 'result',
+      block: block.id,
+      label: t('canvas.choiceResult'),
+      expression: `steps.${block.id}.result`,
+      type: 'text',
+      reads: 'result',
+      fits: true,
+    };
+    if (block.type !== 'run' || !certain.ran.has(block.id)) return [result];
+    return [
+      result,
+      {
+        group: 'result',
+        block: block.id,
+        label: t('canvas.choiceExitCode'),
+        expression: `steps.${block.id}.exitCode`,
+        type: 'integer',
+        reads: 'exit-code',
+        fits: true,
+      },
+    ];
+  });
+  const values = valueChoices(context, blockId).filter(
+    (choice) =>
+      choice.group !== 'setting' || (choice.block !== undefined && before.has(choice.block)),
+  );
+  return [...outcomes, ...values];
 }
 
 /**
@@ -452,6 +542,11 @@ export function expressionType(
           case 'result':
             if (!context.blocks.some(({ id }) => id === target.block)) throw unknown(name);
             return 'text';
+          case 'exit-code':
+            if (!context.blocks.some(({ id, type }) => id === target.block && type === 'run')) {
+              throw unknown(name);
+            }
+            return 'integer';
           case 'loop': {
             const [nearest] = loops;
             if (nearest === undefined) throw unknown(name);

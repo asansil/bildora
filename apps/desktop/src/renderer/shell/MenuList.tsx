@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { Check, ChevronRight, Minus } from 'lucide-react';
-import { isEnabled, nextEnabled } from './menu-model.js';
+import { isEnabled, isHeading, nextEnabled } from './menu-model.js';
 import type { MenuCommand, MenuEntry } from './menu-model.js';
 
 /** How long the pointer rests on an item before its submenu opens, or the open one closes. */
@@ -58,6 +58,7 @@ export function MenuList<Action extends string>({
   const items = useRef<(HTMLButtonElement | null)[]>([]);
   const timer = useRef<number | undefined>(undefined);
   const [submenu, setSubmenu] = useState<OpenSubmenu | undefined>(undefined);
+  const headingId = useId();
 
   // Placed before paint, so a menu that would leave the window never shows there.
   useLayoutEffect(() => {
@@ -205,81 +206,139 @@ export function MenuList<Action extends string>({
       onKeyDown={onKeyDown}
       onPointerEnter={onPointerEnter}
     >
-      {entries.map((entry, index) => {
-        if (entry === 'separator') {
-          return <hr key={`separator-${String(index)}`} className="menu-separator" />;
-        }
-        const open = submenu?.index === index;
-        const button = (
-          <button
-            ref={(element) => {
-              items.current[index] = element;
-            }}
-            type="button"
-            role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-            className={[
-              'menu-item',
-              entry.danger === true ? 'danger' : '',
-              open ? 'is-open' : '',
-            ].join(' ')}
-            tabIndex={-1}
-            aria-checked={entry.checked}
-            aria-disabled={entry.disabled === true ? true : undefined}
-            aria-haspopup={entry.items === undefined ? undefined : 'menu'}
-            aria-expanded={entry.items === undefined ? undefined : open}
-            onClick={() => {
-              activate(index, false);
-            }}
-            onPointerEnter={() => {
-              hover(index);
-            }}
-          >
-            <span className="menu-lead" aria-hidden="true">
-              {entry.checked === true ? (
-                <Check className="icon" />
-              ) : entry.checked === 'mixed' ? (
-                <Minus className="icon" />
+      {grouped(
+        entries,
+        headingId,
+        entries.map((entry, index) => {
+          if (entry === 'separator') {
+            return <hr key={`separator-${String(index)}`} className="menu-separator" />;
+          }
+          if (isHeading(entry)) {
+            return (
+              <div
+                key={`heading-${String(index)}`}
+                id={`${headingId}-${String(index)}`}
+                className="menu-section-title"
+                role="presentation"
+              >
+                {entry.heading}
+              </div>
+            );
+          }
+          const open = submenu?.index === index;
+          const button = (
+            <button
+              ref={(element) => {
+                items.current[index] = element;
+              }}
+              type="button"
+              role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              className={[
+                'menu-item',
+                entry.danger === true ? 'danger' : '',
+                open ? 'is-open' : '',
+                entry.nested === true ? 'is-nested' : '',
+              ].join(' ')}
+              tabIndex={-1}
+              aria-checked={entry.checked}
+              aria-disabled={entry.disabled === true ? true : undefined}
+              aria-haspopup={entry.items === undefined ? undefined : 'menu'}
+              aria-expanded={entry.items === undefined ? undefined : open}
+              onClick={() => {
+                activate(index, false);
+              }}
+              onPointerEnter={() => {
+                hover(index);
+              }}
+            >
+              <span className="menu-lead" aria-hidden="true">
+                {entry.checked === true ? (
+                  <Check className="icon" />
+                ) : entry.checked === 'mixed' ? (
+                  <Minus className="icon" />
+                ) : (
+                  entry.icon
+                )}
+              </span>
+              <span className="menu-label">{entry.label}</span>
+              {entry.shortcut !== undefined ? (
+                <kbd className="menu-shortcut">{entry.shortcut}</kbd>
+              ) : entry.detail !== undefined ? (
+                <span className="menu-detail">
+                  {/* Read as "File, path" rather than "Filepath". */}
+                  <span className="visually-hidden">, </span>
+                  {entry.detail}
+                </span>
               ) : (
-                entry.icon
+                <span />
               )}
-            </span>
-            <span className="menu-label">{entry.label}</span>
-            {entry.shortcut === undefined ? (
-              <span />
-            ) : (
-              <kbd className="menu-shortcut">{entry.shortcut}</kbd>
-            )}
-            <span className="menu-arrow" aria-hidden="true">
-              {entry.items === undefined ? null : <ChevronRight className="icon" />}
-            </span>
-          </button>
-        );
-        return (
-          <div key={`${entry.label}-${String(index)}`} role="none">
-            {button}
-            {open && entry.items !== undefined ? (
-              <MenuList
-                // Opened by the pointer, then by a key: drawn afresh, so its first item is focused.
-                key={submenu.focus ? 'keyboard' : 'pointer'}
-                entries={entry.items}
-                label={entry.label}
-                className="menu-popup submenu"
-                anchor={submenu.anchor}
-                autoFocus={submenu.focus ? 'first' : 'none'}
-                onChoose={onChoose}
-                onBack={() => {
-                  back(index);
-                }}
-                onLeave={onLeave}
-                onDismiss={onDismiss}
-                onPointerEnter={() => {
-                  window.clearTimeout(timer.current);
-                }}
-              />
-            ) : null}
-          </div>
-        );
-      })}
+              <span className="menu-arrow" aria-hidden="true">
+                {entry.items === undefined ? null : <ChevronRight className="icon" />}
+              </span>
+            </button>
+          );
+          return (
+            <div key={`${entry.label}-${String(index)}`} role="none">
+              {button}
+              {open && entry.items !== undefined ? (
+                <MenuList
+                  // Opened by the pointer, then by a key: drawn afresh, so its first item is focused.
+                  key={submenu.focus ? 'keyboard' : 'pointer'}
+                  entries={entry.items}
+                  label={entry.label}
+                  className="menu-popup submenu"
+                  anchor={submenu.anchor}
+                  autoFocus={submenu.focus ? 'first' : 'none'}
+                  onChoose={onChoose}
+                  onBack={() => {
+                    back(index);
+                  }}
+                  onLeave={onLeave}
+                  onDismiss={onDismiss}
+                  onPointerEnter={() => {
+                    window.clearTimeout(timer.current);
+                  }}
+                />
+              ) : null}
+            </div>
+          );
+        }),
+      )}
     </div>
   );
+}
+
+/**
+ * Puts each heading and the items after it, up to the next heading or separator, in a group named
+ * by that heading, so a screen reader says which part of the menu an item is in.
+ */
+function grouped<Action extends string>(
+  entries: readonly MenuEntry<Action>[],
+  headingId: string,
+  nodes: readonly ReactNode[],
+): ReactNode[] {
+  const out: ReactNode[] = [];
+  let group: { start: number; nodes: ReactNode[] } | undefined;
+  const close = (): void => {
+    if (group === undefined) return;
+    const id = `${headingId}-${String(group.start)}`;
+    out.push(
+      <div key={`group-${String(group.start)}`} role="group" aria-labelledby={id}>
+        {group.nodes}
+      </div>,
+    );
+    group = undefined;
+  };
+  entries.forEach((entry, index) => {
+    if (entry === 'separator' || isHeading(entry)) close();
+    if (isHeading(entry)) {
+      group = { start: index, nodes: [nodes[index]] };
+    } else if (group === undefined) {
+      out.push(nodes[index]);
+    } else {
+      group.nodes.push(nodes[index]);
+    }
+  });
+  close();
+  return out;
 }

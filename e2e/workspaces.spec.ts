@@ -258,7 +258,11 @@ test('favorites, theme and layout belong to each Workspace, across restarts', as
   await expect.poll(() => isDark(first.app)).toBe(false);
   await closeDialog(window, 'Settings');
   await expect(names.first()).toHaveText('Aalpha');
-  await expect(window.getByRole('separator', { name: 'Resize panel' })).toHaveCount(0);
+  // A closed side panel leaves its divider at the rail, to open it again.
+  await expect(window.getByRole('separator', { name: 'Resize panel' })).toHaveAttribute(
+    'aria-valuenow',
+    '0',
+  );
 
   await rail(window, 'alpha').click();
   await expect(window.getByTestId('favorite-tools')).toHaveCount(0);

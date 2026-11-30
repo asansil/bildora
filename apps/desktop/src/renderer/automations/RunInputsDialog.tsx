@@ -21,6 +21,10 @@ export function inputParameter(input: AutomationInputDeclaration): ParameterView
     ...(input.description === undefined ? {} : { description: input.description }),
     ...(input.default === undefined ? {} : { default: input.default }),
     ...(input.type === 'choice' ? { choices: input.choices } : {}),
+    ...(input.type === 'path' && input.pick !== undefined ? { pick: input.pick } : {}),
+    ...(input.type === 'path' && input.extensions !== undefined
+      ? { extensions: input.extensions }
+      : {}),
   };
 }
 
@@ -67,9 +71,9 @@ export function RunInputsDialog({ name, inputs, onRun, onClose, onError }: RunIn
           onChange={(field, value) => {
             setValues((current) => ({ ...current, [field]: value }));
           }}
-          onBrowse={(field) => {
+          onBrowse={(field, request) => {
             void api
-              .pickPath()
+              .pickPath(request)
               .then((path) => {
                 if (path !== undefined) setValues((current) => ({ ...current, [field]: path }));
               })

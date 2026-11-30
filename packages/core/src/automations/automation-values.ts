@@ -293,6 +293,26 @@ function nameTypes(context: ValueContext, certain: Guarantee, label: string, rea
             throw problem(name, 'link-block-missing', { source: target.block });
           }
           return 'text';
+        case 'exit-code': {
+          const source = automation.blocks.find(({ id }) => id === target.block);
+          if (source === undefined) {
+            throw problem(name, 'link-block-missing', { source: target.block });
+          }
+          if (source.type !== 'run')
+            throw problem(name, 'exit-code-not-run', { source: source.id });
+          // An exit code is one value, so it cannot come from another loop's rounds.
+          if (loopsBetween(automation, source.id, reader).length > 0) {
+            throw problem(name, 'rule-block-in-loop', { source: source.id });
+          }
+          // A disabled block is warned about instead.
+          if (source.disabled !== true && !certain.ran.has(source.id)) {
+            throw problem(name, 'exit-code-not-certain', {
+              source: source.id,
+              block: reader.block,
+            });
+          }
+          return 'integer';
+        }
         case 'loop': {
           const [nearest] = reader.loops;
           if (nearest === undefined) throw problem(name, 'loop-outside', {});
@@ -342,17 +362,24 @@ export function checkExpression(
   }
   // Outputs of a disabled block are warned about, whatever else the expression gets wrong.
   const disabled = new Set<string>();
+  const disabledCodes = new Set<string>();
   for (const name of namesOf(tree)) {
     try {
       const target = targetOf(name);
       if (target.kind === 'output' && isDisabledBlock(context.automation, target.block)) {
         disabled.add(target.block);
       }
+      if (target.kind === 'exit-code' && isDisabledBlock(context.automation, target.block)) {
+        disabledCodes.add(target.block);
+      }
     } catch {
       // A name with the wrong shape is reported below.
     }
   }
-  const warnings = [...disabled].map((source) => found('output-from-disabled', { label, source }));
+  const warnings = [
+    ...[...disabled].map((source) => found('output-from-disabled', { label, source })),
+    ...[...disabledCodes].map((source) => found('exit-code-from-disabled', { label, source })),
+  ];
   let type: ValueType;
   try {
     type = typeOfExpression(tree, nameTypes(context, certain, label, reader));
@@ -432,6 +459,8 @@ export interface RunValueContext extends ValueContext {
   ) => RuntimeValue | undefined;
   /** How a block ended: `completed`, `failed`, or `skipped` when it did not run. */
   readonly result: (block: string) => string;
+  /** The exit code a run block left, or undefined when it left none. */
+  readonly exitCode: (block: string) => number | undefined;
   /**
    * What an output that is not there reads as, when it may be missing: for the check a While makes
    * before its first round, an empty value. Undefined makes it a missing reference.
@@ -521,6 +550,13 @@ export function evaluateInRun(context: RunValueContext, text: string): RuntimeVa
         }
         case 'result':
           return context.result(target.block);
+        case 'exit-code': {
+          const code = context.exitCode(target.block);
+          if (code === undefined) {
+            throw valueError(`Block "${target.block}" left no exit code to read`, name.span);
+          }
+          return code;
+        }
         case 'loop': {
           const [round] = context.rounds;
           if (round === undefined) throw valueError('This block is not inside a loop', name.span);

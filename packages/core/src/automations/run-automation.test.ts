@@ -708,6 +708,60 @@ describe('startAutomationRun', () => {
       expect(stateOf(running, 'other')).toBe('skipped');
     });
 
+    it('reads an exit code in an expression rule, and compares one with a worked-out value', async () => {
+      script = [failedResult(3), COMPLETED, COMPLETED];
+      const automation = flow(
+        [
+          block('a'),
+          {
+            id: 'check',
+            type: 'if',
+            condition: {
+              match: 'all',
+              rules: [
+                { field: 'expression', read: { expression: 'steps.a.exitCode == 3' } },
+                {
+                  block: 'a',
+                  field: 'exit-code',
+                  operator: 'greater-than',
+                  value: { expression: 'steps.a.exitCode - 1' },
+                },
+              ],
+            },
+          },
+          {
+            id: 'again',
+            type: 'if',
+            condition: {
+              match: 'all',
+              rules: [
+                {
+                  block: 'a',
+                  field: 'exit-code',
+                  operator: 'less-than',
+                  value: { expression: '2 + 1' },
+                },
+              ],
+            },
+          },
+          block('three'),
+          block('other'),
+        ],
+        [
+          { from: 'start', to: 'a' },
+          { from: 'a', output: 'error', to: 'check' },
+          { from: 'check', output: 'true', to: 'again' },
+          { from: 'again', output: 'true', to: 'other' },
+          { from: 'again', output: 'false', to: 'three' },
+        ],
+      );
+      const running = start(automation);
+      await running.result;
+
+      expect(stateOf(running, 'three')).toBe('completed');
+      expect(stateOf(running, 'other')).toBe('skipped');
+    });
+
     const routed = (): Automation =>
       flow(
         [

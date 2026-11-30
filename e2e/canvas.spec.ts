@@ -172,10 +172,11 @@ test('a decision is built with the mouse, and the run shows the path it took', a
   await library.getByRole('button', { name: 'Extract' }).click();
   await library.getByRole('button', { name: 'If', exact: true }).click();
   await expect(settings).toHaveAttribute('data-block-id', 'If1');
-  await settings.getByLabel('Read').selectOption({ label: 'Its exit code' });
-  await settings.getByLabel('With').fill('0');
-  await expect(settings.getByTestId('condition-sentence')).toHaveText(
-    'If the exit code of Extract1 is 0',
+  await settings.getByRole('combobox', { name: 'Value' }).click();
+  await settings.getByRole('option', { name: 'exit code, whole number' }).click();
+  await settings.getByLabel('With', { exact: true }).fill('0');
+  await expect(settings.getByRole('combobox', { name: 'Value' })).toHaveValue(
+    'Extract1 › exit code',
   );
   // The If's first free output is True; with True taken, the next block goes on False.
   await library.getByRole('button', { name: 'Report' }).click();
@@ -874,11 +875,16 @@ test('the panels around the canvas resize and fold, and come back after a relaun
   );
 
   await shot(first.window, 'canvas-panels-resized');
-  await first.window.getByRole('button', { name: 'Hide settings' }).click();
+  // The handle in the middle of a divider folds its panel.
+  await foldHandle(first.window, 'Resize the settings panel', 'Hide settings');
   await expect(settings(first.window)).toBeHidden();
-  await first.window.getByRole('button', { name: 'Hide the lower panel' }).click();
+  // Dragging a divider most of the way to its edge folds the panel too.
+  await drag(first.window, separator(first.window, 'Resize the lower panel'), { x: 0, y: 260 });
   await expect(first.window.locator('.flow-lower-body')).toBeHidden();
-  await expect(separator(first.window, 'Resize the lower panel')).toHaveCount(0);
+  await expect(separator(first.window, 'Resize the lower panel')).toHaveAttribute(
+    'aria-valuenow',
+    '0',
+  );
   await shot(first.window, 'canvas-panels-folded');
   const layout = join(dataDir, 'workspaces', 'default', 'workspace.yaml');
   await expect.poll(() => readFile(layout, 'utf8')).toContain('lowerCollapsed: true');
@@ -897,17 +903,36 @@ test('the panels around the canvas resize and fold, and come back after a relaun
   await window.getByRole('tab', { name: 'Blocks list' }).click();
   await expect(window.locator('.flow-lower-body')).toBeVisible();
   await expect(separator(window, 'Resize the lower panel')).toHaveAttribute('aria-valuenow', '280');
-  await window.getByRole('button', { name: 'Show settings' }).click();
+  await foldHandle(window, 'Resize the settings panel', 'Show settings');
   await expect(settings(window)).toBeVisible();
   await expect(separator(window, 'Resize the settings panel')).toHaveAttribute(
     'aria-valuenow',
     '332',
   );
-  await window.getByRole('button', { name: 'Hide blocks' }).click();
+  await foldHandle(window, 'Resize the blocks panel', 'Hide blocks');
   await expect(window.getByTestId('block-library')).toBeHidden();
-  await window.getByRole('button', { name: 'Show blocks' }).click();
+  await foldHandle(window, 'Resize the blocks panel', 'Show blocks');
   await expect(window.getByTestId('block-library')).toBeVisible();
+  // Dragged to its edge the panel folds, and dragged out again it opens where the pointer is.
+  await drag(window, separator(window, 'Resize the blocks panel'), { x: -240, y: 0 });
+  await expect(window.getByTestId('block-library')).toBeHidden();
+  await drag(window, separator(window, 'Resize the blocks panel'), { x: 230, y: 0 });
+  await expect(window.getByTestId('block-library')).toBeVisible();
+  await expect(separator(window, 'Resize the blocks panel')).toHaveAttribute(
+    'aria-valuenow',
+    '230',
+  );
 });
+
+/** Points at a divider, then at the fold handle that shows in its middle, and clicks it. */
+async function foldHandle(window: Page, divider: string, handle: string): Promise<void> {
+  // Near one end of the line: the handle itself covers its middle.
+  const line = window.getByRole('separator', { name: divider });
+  const box = await line.boundingBox();
+  if (box === null) throw new Error('The divider is not on screen');
+  await line.hover({ position: { x: box.width / 2, y: Math.min(10, box.height / 2) } });
+  await window.getByRole('button', { name: handle }).click();
+}
 
 /** The connections drawn, each as "from output to". */
 async function connectionsShown(window: Page): Promise<string[]> {
@@ -1053,7 +1078,7 @@ test('a block dropped with Shift from the library or the side panel goes into a 
   // Without Shift, the new block is only placed where it was dropped.
   await wait.dragTo(pane, { targetPosition: await at('Start', 'Next', 'extract') });
   await expect(block(window, 'Wait1')).toBeVisible();
-  expect(await connectionsShown(window)).toEqual(['start next extract']);
+  await expect.poll(() => connectionsShown(window)).toEqual(['start next extract']);
   await window.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(block(window, 'Wait1')).toHaveCount(0);
 
@@ -1080,6 +1105,177 @@ test('a block dropped with Shift from the library or the side panel goes into a 
   await expect
     .poll(() => connectionsShown(window))
     .toEqual(['Report1 next extract', 'Wait1 next Report1', 'start next Wait1']);
+});
+
+/** Small enough to open whole and centred, so every port is in view. */
+const CLOSE = `name: Close
+blocks:
+  - { id: start, type: start }
+  - { id: extract, type: run, tool: acme.extract }
+  - { id: report, type: run, tool: acme.report }
+connections:
+  - { from: start, to: extract }
+positions:
+  start: { x: 0, y: 0 }
+  extract: { x: 260, y: 0 }
+  report: { x: 260, y: 160 }
+`;
+
+/**
+ * Drags a block from the library over a point and drops it there, with or without Shift, as the
+ * library would. `hold` runs while it is over the point, before the drop.
+ */
+async function dropFromLibrary(
+  window: Page,
+  choice: Record<string, string>,
+  at: { x: number; y: number },
+  options: { shift?: boolean; hold?: () => Promise<void> } = {},
+): Promise<void> {
+  const dataTransfer = await window.evaluateHandle(
+    `(() => { const data = new DataTransfer(); data.setData('application/x-bildora-block', ${JSON.stringify(JSON.stringify(choice))}); return data; })()`,
+  );
+  const canvas = window.getByTestId('canvas');
+  const init = {
+    dataTransfer,
+    shiftKey: options.shift ?? true,
+    clientX: at.x,
+    clientY: at.y,
+    bubbles: true,
+  };
+  await canvas.dispatchEvent('dragover', init);
+  await options.hold?.();
+  await canvas.dispatchEvent('drop', init);
+}
+
+/** Waits until the view stops moving: two reads of where something is drawn agree. */
+async function steady(window: Page, target: Locator): Promise<void> {
+  let last = '';
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify(await target.boundingBox());
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { intervals: [150] },
+    )
+    .toBe(true);
+}
+
+/** Shows the whole flow, since each new block is brought into sight and the view moves. */
+async function showAll(window: Page): Promise<void> {
+  await steady(window, block(window, 'start'));
+  await (await canvasMenuBelowStart(window)).getByRole('menuitem', { name: 'Scale' }).click();
+  await window.getByRole('menuitem', { name: 'Scale to fit' }).click();
+  await steady(window, block(window, 'start'));
+}
+
+test('Shift joins a block from the library to the block or port it is dropped on', async () => {
+  await fakeTool('acme.extract', 'Extract', ['exit', '0']);
+  await fakeTool('acme.report', 'Report', ['exit', '0']);
+  await writeAutomation('close', CLOSE);
+  const { window } = await launchShell();
+  await openAutomation(window, 'Close');
+  await expect(block(window, 'report')).toBeVisible();
+  const middle = async (target: Locator) => {
+    const box = await target.boundingBox();
+    if (box === null) throw new Error('Not drawn');
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const hint = window.locator('.canvas-shift-hint');
+  const wait = { kind: 'wait-for-time' };
+
+  // Without Shift, a block over another only says what Shift does, and is placed beside it.
+  await dropFromLibrary(window, wait, await middle(block(window, 'report')), {
+    shift: false,
+    hold: async () => {
+      await expect(hint).toBeVisible();
+      await expect(hint).toHaveText('Hold Shift to connect it');
+    },
+  });
+  await expect(hint).toBeHidden();
+  await expect(block(window, 'Wait1')).toBeVisible();
+  await expect.poll(() => connectionsShown(window)).toEqual(['start next extract']);
+  await window.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(block(window, 'Wait1')).toHaveCount(0);
+
+  // On a block's body, it follows from the first free output.
+  await steady(window, block(window, 'start'));
+  await dropFromLibrary(window, wait, await middle(block(window, 'report')));
+  await expect(block(window, 'Wait1')).toBeVisible();
+  await expect
+    .poll(() => connectionsShown(window))
+    .toEqual(['report next Wait1', 'start next extract']);
+
+  // On a block's input, it comes before it.
+  await showAll(window);
+  const input = block(window, 'report').locator('.react-flow__handle.target');
+  await dropFromLibrary(window, wait, await middle(input));
+  await expect(block(window, 'Wait2')).toBeVisible();
+  await expect
+    .poll(() => connectionsShown(window))
+    .toEqual(['Wait2 next report', 'report next Wait1', 'start next extract']);
+
+  // On an output that leads somewhere, it goes in between.
+  await showAll(window);
+  const next = block(window, 'start').locator('.react-flow__handle.source');
+  await dropFromLibrary(window, wait, await middle(next));
+  await expect(block(window, 'Wait3')).toBeVisible();
+  await expect
+    .poll(() => connectionsShown(window))
+    .toEqual(['Wait2 next report', 'Wait3 next extract', 'report next Wait1', 'start next Wait3']);
+});
+
+test('a block Shift-dragged on the canvas onto another joins it, and moves beside it', async () => {
+  await fakeTool('acme.extract', 'Extract', ['exit', '0']);
+  await fakeTool('acme.report', 'Report', ['exit', '0']);
+  await writeAutomation('close', CLOSE);
+  const { window } = await launchShell();
+  await openAutomation(window, 'Close');
+  await expect(block(window, 'report')).toBeVisible();
+  const hint = window.locator('.canvas-shift-hint');
+  const centre = async (target: Locator) => {
+    const box = await target.boundingBox();
+    if (box === null) throw new Error('Not drawn');
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+
+  // Without Shift, a block over another shows the hint and only moves.
+  await dragTo(window, block(window, 'report'), await centre(block(window, 'extract')));
+  await expect(hint).toBeVisible();
+  await window.mouse.up();
+  await expect(hint).toBeHidden();
+  await expect.poll(() => connectionsShown(window)).toEqual(['start next extract']);
+  await window.getByRole('button', { name: 'Undo', exact: true }).click();
+
+  // With Shift, let go on a block's body, it follows that block and moves beside it.
+  await steady(window, block(window, 'extract'));
+  await window.keyboard.down('Shift');
+  await dragTo(window, block(window, 'report'), await centre(block(window, 'extract')));
+  await expect(window.locator('.react-flow__node.is-target[data-id="extract"]')).toHaveCount(1);
+  await window.mouse.up();
+  await window.keyboard.up('Shift');
+  await expect
+    .poll(() => connectionsShown(window))
+    .toEqual(['extract next report', 'start next extract']);
+  const extractBox = await block(window, 'extract').boundingBox();
+  const reportBox = await block(window, 'report').boundingBox();
+  expect(reportBox?.x ?? 0).toBeGreaterThan((extractBox?.x ?? 0) + (extractBox?.width ?? 0));
+
+  // Shift-dragged out and let go on Start's taken Next, it goes in between.
+  await showAll(window);
+  await window.keyboard.down('Shift');
+  await dragTo(
+    window,
+    block(window, 'report'),
+    await centre(block(window, 'start').locator('.react-flow__handle.source')),
+  );
+  await window.mouse.up();
+  await window.keyboard.up('Shift');
+  await expect
+    .poll(() => connectionsShown(window))
+    .toEqual(['report next extract', 'start next report']);
 });
 
 const CHAIN = `name: Chain
@@ -1538,10 +1734,31 @@ test('the wheel moves the view, Shift+wheel moves it sideways, and Ctrl+wheel zo
   await expect.poll(async () => (await viewOf(window)).zoom).toBeGreaterThan(before.zoom);
 });
 
-/** Opens the empty canvas's menu below Start, where Chain has nothing. */
+/**
+ * Opens the empty canvas's menu below Start, where Chain has nothing, or at the first empty spot of
+ * the canvas when that one is out of sight or taken.
+ */
 async function canvasMenuBelowStart(window: Page): Promise<Locator> {
   const start = await middleOf(block(window, 'start'));
-  await window.mouse.click(start.x, start.y + 160, { button: 'right' });
+  const read: unknown = await window.evaluate(`(() => {
+    const pane = document.querySelector('[role="tabpanel"]:not([hidden]) .react-flow__pane');
+    if (pane === null) return null;
+    const box = pane.getBoundingClientRect();
+    const empty = (x, y) => x > box.left && x < box.right && y > box.top && y < box.bottom &&
+      document.elementFromPoint(x, y) === pane;
+    if (empty(${String(start.x)}, ${String(start.y + 160)})) {
+      return { x: ${String(start.x)}, y: ${String(start.y + 160)} };
+    }
+    for (let y = box.top + 40; y < box.bottom - 40; y += 40) {
+      for (let x = box.left + 40; x < box.right - 40; x += 40) {
+        if (empty(x, y)) return { x, y };
+      }
+    }
+    return null;
+  })()`);
+  if (read === null) throw new Error('The canvas has no empty spot in sight');
+  const spot = read as { x: number; y: number };
+  await window.mouse.click(spot.x, spot.y, { button: 'right' });
   const menu = window.getByRole('menu', { name: 'Canvas actions' });
   await expect(menu).toBeVisible();
   return menu;
@@ -1600,13 +1817,14 @@ test('Scale to rectangle zooms to a box drawn on the canvas, and Escape cancels 
   await openAutomation(window, 'Chain');
   await expect(block(window, 'send')).toBeVisible();
   await connectionMiddle(window, 'Start', 'Next', 'extract');
+  const opened = await viewOf(window);
 
   await (await canvasMenuBelowStart(window)).getByRole('menuitem', { name: 'Scale' }).click();
   await window.getByRole('menuitem', { name: 'Scale to rectangle' }).click();
   await expect(window.getByTestId('scale-rectangle')).toBeVisible();
   await window.keyboard.press('Escape');
   await expect(window.getByTestId('scale-rectangle')).toHaveCount(0);
-  expect((await viewOf(window)).zoom).toBe(1);
+  expect((await viewOf(window)).zoom).toBe(opened.zoom);
 
   await (await canvasMenuBelowStart(window)).getByRole('menuitem', { name: 'Scale' }).click();
   await window.getByRole('menuitem', { name: 'Scale to rectangle' }).click();
@@ -1901,7 +2119,7 @@ test('the sidebar menu opens, renames, duplicates and deletes an automation', as
 
   await row('Chain').click({ button: 'right' });
   const menu = window.getByRole('menu', { name: 'Actions for Chain' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Open', /^Rename…/, 'Duplicate', 'Delete']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Open', /^Rename…/, 'Duplicate', /^Delete/]);
   await menu.getByRole('menuitem', { name: /^Rename…/ }).click();
   await expect(window.getByRole('tab', { name: 'Chain', selected: true })).toBeVisible();
   await expect(window.getByLabel('Name', { exact: true })).toBeFocused();
@@ -1927,6 +2145,30 @@ test('the sidebar menu opens, renames, duplicates and deletes an automation', as
   await expect(row('Chain copy')).toHaveCount(0);
   await expect(window.getByRole('tab', { name: 'Chain copy' })).toHaveCount(0);
   await expect(row('Chain')).toBeVisible();
+});
+
+test('Delete on a selected automation in the sidebar asks before deleting it', async () => {
+  await fakeTool('acme.extract', 'Extract', ['exit', '0']);
+  await fakeTool('acme.report', 'Report', ['exit', '0']);
+  await writeAutomation('chain', CHAIN);
+  const { window } = await launchShell();
+  await rail(window, 'Automations').click();
+  const row = automationsPanel(window).getByRole('button', { name: 'Chain', exact: true });
+  const dialog = window.getByRole('dialog', { name: 'Delete Chain?' });
+
+  await row.click();
+  await expect(window.getByRole('tab', { name: 'Chain', selected: true })).toBeVisible();
+  await expect(row).toBeFocused();
+  await window.keyboard.press('Delete');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row).toBeVisible();
+
+  await row.focus();
+  await window.keyboard.press('Delete');
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect(row).toHaveCount(0);
+  await expect(window.getByRole('tab', { name: 'Chain' })).toHaveCount(0);
 });
 
 test('a tool shows its program icon in the library, on its block, in the menu and in search', async () => {

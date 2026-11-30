@@ -4,6 +4,9 @@ import {
   AUTOMATION_CONNECTION_LIMIT,
   AUTOMATION_GROUP_LIMIT,
   AUTOMATION_NOTE_LIMIT,
+  PATH_EXTENSION_PATTERN,
+  PATH_EXTENSIONS_MAX,
+  PATH_PICKS,
 } from '@bildora/protocol';
 import type {
   AutomationBlock,
@@ -13,6 +16,7 @@ import type {
   AutomationPosition,
   AutomationProblemCode,
   AutomationProblemParams,
+  PathPick,
 } from '@bildora/protocol';
 
 /** Longest path Windows accepts. */
@@ -73,6 +77,14 @@ const toolDetailsFields = {
 export const noInputSchema = z.undefined();
 export const editCommandSchema = z.enum(['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll']);
 export const pickFolderSchema = z.strictObject({ recursive: z.boolean() });
+/** Whether Browse picks a file or a folder, and for a file which extensions it may have. */
+export const pickPathSchema = z.strictObject({
+  pick: z.enum(PATH_PICKS),
+  extensions: z.array(z.string().regex(PATH_EXTENSION_PATTERN)).max(PATH_EXTENSIONS_MAX).optional(),
+});
+
+/** What Browse asks the user for. */
+export type PathRequest = z.infer<typeof pickPathSchema>;
 export const detectPathsSchema = z.strictObject({
   paths: z.array(pathSchema).min(1).max(DROPPED_PATHS_MAX),
 });
@@ -360,6 +372,10 @@ export interface ParameterView {
   readonly description?: string;
   readonly default?: string | number | boolean;
   readonly choices?: readonly string[];
+  /** For a path, whether Browse picks a file or a folder. A file when left out. */
+  readonly pick?: PathPick;
+  /** For a file, the extensions Browse lets the user choose. Any when left out. */
+  readonly extensions?: readonly string[];
   readonly secret?: boolean;
   /** How the value reaches the tool, which matters for a secret. */
   readonly delivery: 'argument' | 'environment' | 'script';

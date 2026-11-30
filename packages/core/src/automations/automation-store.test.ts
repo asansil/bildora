@@ -525,6 +525,35 @@ describe('checkAutomation', () => {
       ]);
     });
 
+    it('checks an exit code read in an expression as a rule on it is checked', async () => {
+      const rule = (expression: string) => ({
+        match: 'all',
+        rules: [{ field: 'expression', read: { expression } }],
+      });
+      const blocks = [
+        sourceA,
+        { id: 'pause', type: 'wait-for-time', seconds: 1 },
+        { id: 'check', type: 'if', condition: rule('steps.pause.exitCode == 0') },
+        { id: 'late', type: 'if', condition: rule('steps.after.exitCode > 1') },
+        { id: 'sum', type: 'if', condition: rule('steps.a.exitCode + 1') },
+        step('after'),
+      ];
+      expect(
+        await blockProblems(blocks, [
+          { from: 'start', to: 'a' },
+          { from: 'a', to: 'pause' },
+          { from: 'pause', to: 'check' },
+          { from: 'check', output: 'true', to: 'late' },
+          { from: 'late', output: 'true', to: 'after' },
+          { from: 'after', to: 'sum' },
+        ]),
+      ).toEqual([
+        'check: Reads the exit code of "pause", which is not a run block',
+        'late: Reads the exit code of "after", which does not run on every path that reaches "late"',
+        'sum: The value of "Rule 1" does not fit: it gives a whole number, not yes or no',
+      ]);
+    });
+
     it('allows reading the exit code of a block that failed into its Error output', async () => {
       const condition = {
         match: 'all',

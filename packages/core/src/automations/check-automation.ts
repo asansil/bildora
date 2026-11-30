@@ -9,7 +9,7 @@ import {
   findUnknownReferences,
   guarantees,
   isExpressionValue,
-  operatorsFor,
+  acceptsOperator,
   typeOfParameter,
   typeWord,
 } from '@bildora/protocol';
@@ -278,7 +278,7 @@ function checkConditions(
       const read = checkExpression(context, certain, rule.read.expression, label, reader);
       problems.push(...read.problems);
       if (read.type === undefined) return;
-      if (!operatorsFor(read.type).includes(rule.operator)) {
+      if (!acceptsOperator(read.type, rule.operator)) {
         problems.push(
           found('expression-type', {
             label,
@@ -313,6 +313,31 @@ function checkConditions(
         );
       }
       return;
+    }
+    if (rule.field === 'expression') {
+      const read = checkExpression(context, certain, rule.read.expression, label, reader);
+      problems.push(...read.problems);
+      if (read.type !== undefined && read.type !== 'boolean') {
+        problems.push(
+          found('expression-type', {
+            label,
+            detail: `it gives ${typeWord(read.type)}, not yes or no`,
+          }),
+        );
+      }
+      return;
+    }
+    if (rule.field === 'exit-code' && isExpressionValue(rule.value)) {
+      const value = checkExpression(context, certain, rule.value.expression, label, reader);
+      problems.push(...value.problems);
+      if (value.type !== undefined && !comparable(value.type, 'integer')) {
+        problems.push(
+          found('expression-type', {
+            label,
+            detail: `it compares an exit code with ${typeWord(value.type)}`,
+          }),
+        );
+      }
     }
     const source = automation.blocks.find(({ id }) => id === rule.block);
     // A result or exit code is one value, so it cannot come from another loop's rounds.

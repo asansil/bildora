@@ -3,6 +3,7 @@ import { History, Play, Square } from 'lucide-react';
 import { t } from '../../shared/i18n/translate.js';
 import type {
   ParameterView,
+  PathRequest,
   ProfileView,
   RunRequest,
   RunView,
@@ -144,9 +145,9 @@ export function ToolRunner({
     setValues((current) => ({ ...current, [name]: value }));
   }
 
-  function browse(name: string): void {
+  function browse(name: string, request: PathRequest): void {
     void api
-      .pickPath()
+      .pickPath(request)
       .then((path) => {
         if (path !== undefined) {
           changeValue(name, path);

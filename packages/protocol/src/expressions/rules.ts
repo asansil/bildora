@@ -18,11 +18,22 @@ const TEXT_OPERATORS: readonly ValueRuleOperator[] = [
   'equals',
   'not-equals',
   'contains',
+  'not-contains',
   'starts-with',
+  'not-starts-with',
   'ends-with',
+  'not-ends-with',
   'is-empty',
   'is-not-empty',
 ];
+
+/**
+ * Operators files may still hold that the editor no longer offers: `is-true` and `is-false` on yes
+ * or no, which read as `equals` yes or no.
+ */
+const KEPT_OPERATORS: Readonly<Partial<Record<ValueType, readonly ValueRuleOperator[]>>> = {
+  boolean: ['is-true', 'is-false'],
+};
 
 /** The operators a rule can use on a value of this type, in the order a list offers them. */
 export function operatorsFor(type: ValueType): readonly ValueRuleOperator[] {
@@ -35,10 +46,15 @@ export function operatorsFor(type: ValueType): readonly ValueRuleOperator[] {
     case 'path':
       return [...TEXT_OPERATORS, 'exists', 'not-exists'];
     case 'boolean':
-      return ['is-true', 'is-false', 'equals', 'not-equals'];
+      return ['equals', 'not-equals'];
     case 'list':
-      return ['contains', 'is-empty', 'is-not-empty'];
+      return ['contains', 'not-contains', 'is-empty', 'is-not-empty'];
   }
+}
+
+/** Whether a rule on a value of this type can use `operator`: one offered, or one kept from before. */
+export function acceptsOperator(type: ValueType, operator: ValueRuleOperator): boolean {
+  return operatorsFor(type).includes(operator) || (KEPT_OPERATORS[type] ?? []).includes(operator);
 }
 
 /**
@@ -55,8 +71,11 @@ export function comparedType(read: ValueType, operator: ValueRuleOperator): Valu
     case 'not-exists':
       return undefined;
     case 'contains':
+    case 'not-contains':
     case 'starts-with':
+    case 'not-starts-with':
     case 'ends-with':
+    case 'not-ends-with':
       return 'text';
     default:
       return read === 'path' ? 'text' : read;
@@ -102,10 +121,16 @@ export function valueRuleHolds(
       return Number(read) <= Number(value);
     case 'contains':
       return Array.isArray(read) ? read.includes(other) : text.includes(other);
+    case 'not-contains':
+      return Array.isArray(read) ? !read.includes(other) : !text.includes(other);
     case 'starts-with':
       return text.startsWith(other);
+    case 'not-starts-with':
+      return !text.startsWith(other);
     case 'ends-with':
       return text.endsWith(other);
+    case 'not-ends-with':
+      return !text.endsWith(other);
     case 'is-empty':
       return isEmpty;
     case 'is-not-empty':

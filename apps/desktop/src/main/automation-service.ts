@@ -96,6 +96,10 @@ function inputParameterView(input: AutomationInputDeclaration): ParameterView {
     ...(input.description === undefined ? {} : { description: input.description }),
     ...(input.default === undefined ? {} : { default: input.default }),
     ...(input.type === 'choice' ? { choices: input.choices } : {}),
+    ...(input.type === 'path' && input.pick !== undefined ? { pick: input.pick } : {}),
+    ...(input.type === 'path' && input.extensions !== undefined
+      ? { extensions: input.extensions }
+      : {}),
   };
 }
 

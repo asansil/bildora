@@ -3,7 +3,14 @@ import { graphIssues } from './automation-graph.js';
 import type { GraphIssue } from './automation-graph.js';
 import { automationProblem } from './automation-problems.js';
 import type { AutomationProblemCode, AutomationProblemParams } from './automation-problems.js';
-import { IDENTIFIER_MAX_LENGTH, IDENTIFIER_PATTERN, NAME_PATTERN } from './manifest.js';
+import {
+  IDENTIFIER_MAX_LENGTH,
+  IDENTIFIER_PATTERN,
+  NAME_PATTERN,
+  PATH_FOLDER_EXTENSIONS,
+  pathFields,
+  pathFieldsFit,
+} from './manifest.js';
 
 /** Automation format this build reads and writes: blocks and connections. */
 export const AUTOMATION_SCHEMA_VERSION = 2;
@@ -81,11 +88,22 @@ const resultRuleSchema = z.strictObject({
   value: z.enum(['completed', 'failed', 'skipped']),
 });
 
+/** Operators of a rule on an exit code, which compare it with a whole number. */
+export const EXIT_CODE_OPERATORS = [
+  'equals',
+  'not-equals',
+  'greater-than',
+  'less-than',
+  'at-least',
+  'at-most',
+] as const;
+
+/** A rule on a run block's exit code, compared with a number of its own or one worked out. */
 const exitCodeRuleSchema = z.strictObject({
   block: blockId,
   field: z.literal('exit-code'),
-  operator: z.enum(['equals', 'not-equals', 'greater-than', 'less-than']),
-  value: z.int(),
+  operator: z.enum(EXIT_CODE_OPERATORS),
+  value: z.union([z.int(), expressionSchema]),
 });
 
 /** Operators of a rule on a value. Which ones fit depends on the value's type. */
@@ -97,8 +115,11 @@ export const VALUE_RULE_OPERATORS = [
   'at-least',
   'at-most',
   'contains',
+  'not-contains',
   'starts-with',
+  'not-starts-with',
   'ends-with',
+  'not-ends-with',
   'is-empty',
   'is-not-empty',
   'is-true',
@@ -130,10 +151,20 @@ const valueRuleSchema = z.strictObject({
   value: blockValueSchema.optional(),
 });
 
+/**
+ * A rule written whole as an expression that gives yes or no, such as
+ * `steps.Scan.outputs.errors > 0`.
+ */
+const expressionRuleSchema = z.strictObject({
+  field: z.literal('expression'),
+  read: expressionSchema,
+});
+
 const ruleSchema = z.discriminatedUnion('field', [
   resultRuleSchema,
   exitCodeRuleSchema,
   valueRuleSchema,
+  expressionRuleSchema,
 ]);
 
 /** A set of rules joined with AND (`all`) or OR (`any`). */
@@ -152,7 +183,14 @@ const inputFields = {
 /** A value the automation asks for when it starts. Inputs are never secret, since files are shared. */
 const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...inputFields, type: z.literal('string'), default: z.string().optional() }),
-  z.strictObject({ ...inputFields, type: z.literal('path'), default: z.string().optional() }),
+  z
+    .strictObject({
+      ...inputFields,
+      type: z.literal('path'),
+      ...pathFields,
+      default: z.string().optional(),
+    })
+    .refine(pathFieldsFit, { message: PATH_FOLDER_EXTENSIONS, path: ['extensions'] }),
   z.strictObject({ ...inputFields, type: z.literal('integer'), default: z.int().optional() }),
   z.strictObject({ ...inputFields, type: z.literal('number'), default: z.number().optional() }),
   z.strictObject({ ...inputFields, type: z.literal('boolean'), default: z.boolean().optional() }),
@@ -464,7 +502,7 @@ export function automationRuleIssues(automation: z.output<typeof automationShape
         } else if (!unary && rule.value === undefined) {
           report([...rulePath, 'value'], 'rule-value-missing', {}, owner);
         }
-      } else if (!ids.has(rule.block)) {
+      } else if (rule.field !== 'expression' && !ids.has(rule.block)) {
         report([...rulePath, 'block'], 'rule-block-missing', { block: rule.block }, owner);
       }
     });
@@ -564,6 +602,7 @@ export type AutomationGroup = z.output<typeof groupSchema>;
 export type AutomationPosition = z.output<typeof positionSchema>;
 export type AutomationRule = z.output<typeof ruleSchema>;
 export type ValueRule = z.output<typeof valueRuleSchema>;
+export type ExpressionRule = z.output<typeof expressionRuleSchema>;
 export type StartBlock = z.output<typeof startBlockSchema>;
 export type AutomationSchedule = z.output<typeof scheduleSchema>;
 export type ScheduleDay = (typeof SCHEDULE_DAYS)[number];

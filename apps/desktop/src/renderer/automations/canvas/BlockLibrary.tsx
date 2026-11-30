@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { ChevronLeft, StickyNote } from 'lucide-react';
+import { StickyNote } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { t } from '../../../shared/i18n/translate.js';
 import type { ToolView } from '../../../shared/ipc-contract.js';
@@ -37,8 +37,6 @@ export interface BlockLibraryProps {
   readonly canJoin: boolean;
   /** Adds a block after the selected one, or a note beside it. */
   readonly onAdd: (choice: AddChoice) => void;
-  /** Folds the panel down to a strip. */
-  readonly onCollapse: () => void;
 }
 
 function Item({
@@ -80,13 +78,7 @@ function Item({
 }
 
 /** What can be added: the Workspace's tools, then the blocks that steer the flow, then notes. */
-export function BlockLibrary({
-  tools,
-  automations,
-  canJoin,
-  onAdd,
-  onCollapse,
-}: BlockLibraryProps) {
+export function BlockLibrary({ tools, automations, canJoin, onAdd }: BlockLibraryProps) {
   const searchId = useId();
   const [filter, setFilter] = useState('');
   const shownTools = tools.filter(({ name }) => matches(name, filter));
@@ -119,16 +111,6 @@ export function BlockLibrary({
             }}
           />
         </div>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={t('canvas.hideLibrary')}
-          title={t('canvas.hideLibrary')}
-          aria-expanded="true"
-          onClick={onCollapse}
-        >
-          <ChevronLeft className="icon" aria-hidden="true" />
-        </button>
       </div>
       {nothing ? <p className="muted">{t('canvas.libraryNoMatch')}</p> : null}
       {shownTools.length > 0 || (filter === '' && tools.length === 0) ? (

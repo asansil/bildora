@@ -124,6 +124,8 @@ export function readableValue(expression: string, nameOf: (id: string) => string
         return t('canvas.choiceInput', { label: target.name });
       case 'result':
         return t('canvas.resultOf', { block: nameOf(target.block) });
+      case 'exit-code':
+        return t('canvas.exitCodeOf', { block: nameOf(target.block) });
       case 'output':
         return [
           nameOf(target.block),
@@ -157,11 +159,13 @@ function ruleSentence(
       value: ruleValueText(rule.value),
     });
   }
+  if (rule.field === 'expression') return expressionSentence(rule.read.expression, nameOf);
   const block = nameOf(rule.block);
   if (rule.field === 'result') {
     return t(`canvas.rule.${rule.operator}`, { block, value: t(`canvas.result.${rule.value}`) });
   }
-  return t(`canvas.rule.${rule.operator}`, { block, value: rule.value });
+  const value = isExpressionValue(rule.value) ? valueName(rule.value.expression) : rule.value;
+  return t(`canvas.rule.${rule.operator}`, { block, value });
 }
 
 /** A condition read back as a sentence, such as "Extract is completed and Report is failed". */

@@ -10,6 +10,9 @@ export {
   MANIFEST_SCHEMA_VERSION,
   OUTPUT_FIELD_TYPES,
   OUTPUT_FIELDS_MAX,
+  PATH_EXTENSION_PATTERN,
+  PATH_EXTENSIONS_MAX,
+  PATH_PICKS,
   PERMISSIONS,
   STDIN_SCRIPT_MAX_ENTRIES,
   STDIN_TIMEOUT_DEFAULT_SECONDS,
@@ -18,6 +21,7 @@ export {
   toolManifestSchema,
 } from './manifest.js';
 export type {
+  PathPick,
   Permission,
   ToolCommand,
   ToolJsonOutput,
@@ -57,6 +61,7 @@ export {
   SWITCH_CASES_MAX,
   UNARY_VALUE_RULE_OPERATORS,
   VALUE_RULE_OPERATORS,
+  EXIT_CODE_OPERATORS,
   WAIT_SECONDS_MAX,
   automationFileSchema,
   automationRuleIssues,
@@ -91,6 +96,7 @@ export type {
   ScheduleDay,
   StartBlock,
   ValueRule,
+  ExpressionRule,
   ValueRuleOperator,
 } from './automation.js';
 export {

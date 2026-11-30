@@ -61,6 +61,7 @@ run:
   args: [write]
 parameters:
   - { name: file, type: path, label: File, required: true }
+  - { name: into, type: path, label: Into, pick: folder }
   - { name: text, type: string, label: Text }
   - { name: width, type: integer, label: Width, flag: --width }
 outputs:
@@ -211,6 +212,8 @@ test('a field links from its menu, and from a pick-whip dropped on a block', asy
   await menu.getByRole('menuitem', { name: 'first' }).click();
   // A whole number does not fit a path, so it is shown but cannot be chosen.
   await expect(menu.getByRole('menuitem', { name: /^Width/ })).toBeDisabled();
+  // Nor does a folder fit a field that takes a file.
+  await expect(menu.getByRole('menuitem', { name: /^Into/ })).toBeDisabled();
   await menu.getByRole('menuitem', { name: 'File', exact: true }).click();
   await expect(settings(window).getByLabel('File', { exact: true })).toHaveValue('first.file');
 
@@ -222,8 +225,193 @@ test('a field links from its menu, and from a pick-whip dropped on a block', asy
   await window.mouse.down();
   await window.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
   await window.mouse.up();
-  await window.locator('.context-menu-root').getByRole('menuitem', { name: 'Width' }).click();
+  // The block's values come under titles, each with its kind; what does not fit is dimmed.
+  const dropped = window.locator('.context-menu-root');
+  const blockSettings = dropped.getByRole('group', { name: 'Settings' });
+  await expect(blockSettings.getByRole('menuitem')).toHaveText([
+    'File, file',
+    'Into, folder',
+    'Text, text',
+    'Width, whole number',
+  ]);
+  await expect(blockSettings.getByRole('menuitem', { name: /^File/ })).toBeDisabled();
+  await blockSettings.getByRole('menuitem', { name: /^Width/ }).click();
   await expect(settings(window).getByLabel('Width', { exact: true })).toHaveValue('first.width');
+});
+
+/** Drags a pick-whip onto a block and chooses one of the values its menu offers. */
+async function whipOnto(window: Page, whip: Locator, target: string): Promise<Locator> {
+  const from = await whip.boundingBox();
+  const to = await block(window, target).boundingBox();
+  if (from === null || to === null) throw new Error('Nothing to drag');
+  await window.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await window.mouse.down();
+  await window.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await window.mouse.up();
+  return window.locator('.context-menu-root');
+}
+
+const LOOPED = `name: Looped
+blocks:
+  - { id: start, type: start }
+  - { id: first, type: run, tool: acme.writer, values: { file: 'C:\\out\\a.txt', into: 'C:\\out' } }
+  - { id: For1, type: for, items: { kind: folder, folder: '' } }
+  - { id: Step1, type: run, tool: acme.writer, loop: For1 }
+connections:
+  - { from: start, to: first }
+  - { from: first, to: For1 }
+  - { from: For1, output: body, to: Step1 }
+`;
+
+test('a pick-whip adds to an expression after an operator, or takes the place of its last value', async () => {
+  await writerTool();
+  await writeAutomation('pair', PAIR);
+  const window = await launchShell();
+  await openAutomation(window, 'Pair');
+
+  await choose(window, 'second');
+  await settings(window).getByLabel('Text', { exact: true }).fill('= "Count: " +');
+  const text = settings(window).getByLabel('Text', { exact: true });
+  const textWhip = valueField(window, 'text').getByRole('button', { name: /Drag onto a block/ });
+  // After an operator the value is added; a second pick takes the place of the last value.
+  await (
+    await whipOnto(window, textWhip, 'first')
+  )
+    .getByRole('menuitem', { name: /^Width/ })
+    .click();
+  await expect(text).toHaveValue('"Count: " + first.width');
+  await (
+    await whipOnto(window, textWhip, 'first')
+  )
+    .getByRole('menuitem', { name: /^Text/ })
+    .click();
+  await expect(text).toHaveValue('"Count: " + first.text');
+});
+
+test('the fields of a loop link with a pick-whip, offering what fits them', async () => {
+  await writerTool();
+  await writeAutomation('looped', LOOPED);
+  const window = await launchShell();
+  await openAutomation(window, 'Looped');
+  await window.locator('.react-flow__node[data-id="For1"] .loop-header').click();
+  await expect(settings(window)).toHaveAttribute('data-block-id', 'For1');
+  const folderWhip = settings(window).getByRole('button', {
+    name: 'Drag onto a block to link Folder',
+  });
+  const menu = await whipOnto(window, folderWhip, 'first');
+  // A loop's folder takes a folder, not a file.
+  await expect(menu.getByRole('menuitem', { name: /^File/ })).toBeDisabled();
+  await menu.getByRole('menuitem', { name: /^Into/ }).click();
+  await expect(settings(window).getByLabel('Folder', { exact: true })).toHaveValue('first.into');
+});
+
+test('a rule reads a value from its list or a pick-whip, and turns into an expression and back', async () => {
+  await writerTool();
+  await writeAutomation(
+    'rules',
+    `name: Rules
+blocks:
+  - { id: start, type: start }
+  - { id: count, type: run, tool: acme.writer, values: { file: 'C:\\out\\a.json', width: 40 } }
+  - id: check
+    type: if
+    condition:
+      match: all
+      rules:
+        - { block: count, field: result, operator: is, value: completed }
+  - { id: later, type: run, tool: acme.writer }
+connections:
+  - { from: start, to: count }
+  - { from: count, to: check }
+  - { from: check, output: 'true', to: later }
+positions:
+  start: { x: 0, y: 0 }
+  count: { x: 200, y: -10 }
+  check: { x: 200, y: 140 }
+  later: { x: 420, y: 140 }
+`,
+  );
+  const window = await launchShell();
+  await openAutomation(window, 'Rules');
+  await choose(window, 'check');
+  const panel = settings(window);
+
+  // The list holds only what comes before the If, by block, and narrows as the person types.
+  const value = panel.getByRole('combobox', { name: 'Value' });
+  await expect(value).toHaveValue('count › result');
+  await value.click();
+  const list = panel.getByRole('listbox', { name: 'Value' });
+  await expect(list.getByRole('option', { name: 'exit code, whole number' })).toBeVisible();
+  await expect(list.getByText('later', { exact: true })).toHaveCount(0);
+  await value.fill('wid');
+  await expect(list.getByRole('option')).toHaveText([/^Width/]);
+  await value.fill('result');
+  await list.getByRole('option', { name: 'count, whole number' }).click();
+  await expect(value).toHaveValue('count › result › count');
+
+  // Compare offers what fits a number, and With links with its pick-whip.
+  await panel.getByLabel('Compare').selectOption({ label: 'is greater than' });
+  const whip = panel.getByRole('button', { name: 'Drag onto a block to link With' });
+  const from = await whip.boundingBox();
+  const to = await block(window, 'count').boundingBox();
+  if (from === null || to === null) throw new Error('Nothing to drag');
+  await window.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await window.mouse.down();
+  await window.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await window.mouse.up();
+  const dropped = window.locator('.context-menu-root');
+  await expect(dropped.getByRole('menuitem', { name: /^File/ })).toBeDisabled();
+  await dropped.getByRole('menuitem', { name: /^Width/ }).click();
+  await expect(panel.getByLabel('With', { exact: true })).toHaveValue('= count.width');
+  await shot(window, 'rule-fields');
+
+  // Its menu writes the rule as one expression, and turns it back into fields.
+  const rule = panel.getByTestId('condition-rule');
+  await rule.click({ button: 'right', position: { x: 4, y: 4 } });
+  await window.getByRole('menuitem', { name: 'Write as expression' }).click();
+  await expect(panel.getByLabel('Condition', { exact: true })).toHaveValue(
+    'steps.count.outputs.result.count > count.width',
+  );
+  await shot(window, 'rule-expression');
+  await rule.click({ button: 'right', position: { x: 4, y: 4 } });
+  await window.getByRole('menuitem', { name: 'Use fields' }).click();
+  await expect(value).toHaveValue('count › result › count');
+  await expect(panel.getByLabel('With', { exact: true })).toHaveValue('= count.width');
+
+  // In an expression, a pick-whip drop after an operator adds the value.
+  await rule.click({ button: 'right', position: { x: 4, y: 4 } });
+  await window.getByRole('menuitem', { name: 'Write as expression' }).click();
+  await panel.getByLabel('Condition', { exact: true }).fill('steps.count.exitCode <');
+  const conditionWhip = panel.getByRole('button', { name: 'Drag onto a block to link Condition' });
+  const start = await conditionWhip.boundingBox();
+  if (start === null) throw new Error('Nothing to drag');
+  await window.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await window.mouse.down();
+  await window.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await window.mouse.up();
+  await window
+    .locator('.context-menu-root')
+    .getByRole('menuitem', { name: /^Width/ })
+    .click();
+  await expect(panel.getByLabel('Condition', { exact: true })).toHaveValue(
+    'steps.count.exitCode < count.width',
+  );
+  await rule.click({ button: 'right', position: { x: 4, y: 4 } });
+  await window.getByRole('menuitem', { name: 'Use fields' }).click();
+
+  // An expression with no shape of one rule stays an expression.
+  await rule.click({ button: 'right', position: { x: 4, y: 4 } });
+  await window.getByRole('menuitem', { name: 'Write as expression' }).click();
+  await panel
+    .getByLabel('Condition', { exact: true })
+    .fill('steps.count.exitCode == 0 or count.width > 2');
+  await rule.click({ button: 'right', position: { x: 4, y: 4 } });
+  await expect(window.getByRole('menuitem', { name: 'Use fields' })).toBeDisabled();
+  await window.keyboard.press('Escape');
+  await window.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect
+    .poll(() => readFile(automationFile('rules'), 'utf8'))
+    .toContain('steps.count.exitCode == 0 or count.width > 2');
 });
 
 test('Run asks for the inputs, a rule decides on a JSON output, and Data shows each value', async () => {
@@ -271,9 +459,10 @@ positions:
   await openAutomation(window, 'Counted');
 
   await choose(window, 'check');
-  await expect(window.getByTestId('condition-sentence')).toHaveText(
-    'If count › result › count is greater than 3',
-  );
+  const rule = settings(window).getByTestId('condition-rule');
+  await expect(rule.getByRole('combobox', { name: 'Value' })).toHaveValue('count › result › count');
+  await expect(rule.getByLabel('Compare')).toHaveValue('greater-than');
+  await expect(rule.getByLabel('With', { exact: true })).toHaveValue('3');
 
   await window.getByRole('button', { name: 'Run', exact: true }).click();
   const dialog = window.getByTestId('run-inputs');
@@ -476,7 +665,10 @@ test('a new automation asks for its inputs on its first Run, and a block is name
   await settings(window).getByRole('button', { name: 'Add input' }).click();
   const input = settings(window).getByTestId('start-input');
   await input.getByLabel('Name', { exact: true }).fill('target');
-  await input.getByLabel('Kind of value').selectOption({ label: 'File or folder' });
+  await input.getByLabel('Kind of value').selectOption({ label: 'Folder' });
+  await expect(input.getByLabel('Allowed extensions')).toHaveCount(0);
+  await input.getByLabel('Kind of value').selectOption({ label: 'File' });
+  await input.getByLabel('Allowed extensions').fill('.txt, log');
   await input.getByLabel('Must be given').check();
 
   await window.getByRole('button', { name: 'Save and run', exact: true }).click();

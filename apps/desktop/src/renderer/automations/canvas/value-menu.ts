@@ -1,5 +1,6 @@
 import { t } from '../../../shared/i18n/translate.js';
 import type { MenuEntry } from '../../shell/menu-model.js';
+import { choiceKind } from './values.js';
 import type { ValueChoice } from './values.js';
 
 /** Submenus, one per block, of the choices that come from blocks. */
@@ -58,25 +59,38 @@ export function linkMenuItems(
   return groups.length > 0 ? groups : [{ label: t('canvas.linkNothing'), disabled: true }];
 }
 
-/** The choices of one block, for the menu a pick-whip opens when it lands on that block. */
+/**
+ * The choices of one block, for the menu a pick-whip opens when it lands on that block: its
+ * settings, its results and, inside a loop, the values of this round, each under its own title and
+ * with its kind beside it, a path as a file or a folder when the flow tells. Fields of a JSON output
+ * sit indented under it. What does not fit the field is shown dimmed, but cannot be chosen.
+ */
 export function blockMenuItems(
   choices: readonly ValueChoice[],
   block: string,
   pick: (choice: ValueChoice) => void,
 ): MenuEntry[] {
   const own = choices.filter((choice) => choice.block === block);
-  const settings = own
-    .filter(({ group }) => group === 'setting')
-    .map((choice) => item(choice, pick));
-  const results = own
-    .filter(({ group }) => group === 'result' || group === 'loop')
-    .map((choice) => item(choice, pick));
-  if (settings.length === 0 && results.length === 0) {
+  const sections: [string, readonly ValueChoice[]][] = [
+    [t('canvas.dropSettings'), own.filter(({ group }) => group === 'setting')],
+    [t('canvas.dropResults'), own.filter(({ group }) => group === 'result')],
+    [t('canvas.dropRound'), own.filter(({ group }) => group === 'loop')],
+  ];
+  const shown = sections.filter(([, items]) => items.length > 0);
+  if (shown.length === 0) {
     return [{ label: t('canvas.linkNothingHere'), disabled: true }];
   }
-  return [
-    ...settings,
-    ...(settings.length > 0 && results.length > 0 ? ['separator' as const] : []),
-    ...results,
-  ];
+  return shown.flatMap(([heading, items], index): MenuEntry[] => [
+    ...(index > 0 ? ['separator' as const] : []),
+    { heading },
+    ...items.map((choice): MenuEntry => ({
+      label: choice.field ?? choice.label,
+      detail: choiceKind(choice),
+      ...(choice.field === undefined ? {} : { nested: true }),
+      ...(choice.fits ? {} : { disabled: true }),
+      run: () => {
+        pick(choice);
+      },
+    })),
+  ]);
 }

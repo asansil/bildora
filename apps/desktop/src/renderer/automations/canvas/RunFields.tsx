@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Crosshair, SquareArrowOutUpRight } from 'lucide-react';
-import { fitsParameter, isExpressionValue, parseCached, targetOf } from '@bildora/protocol';
+import { isExpressionValue, parseCached, targetOf } from '@bildora/protocol';
 import type { LiteralValue, RunAutomationBlock, RunBlock } from '@bildora/protocol';
 import { t } from '../../../shared/i18n/translate.js';
 import type { MessageKey } from '../../../shared/i18n/translate.js';
@@ -20,10 +20,13 @@ import type { FormValue, FormValues } from '../../tools/parameter-form.js';
 import { without } from '../automation-draft.js';
 import { inputParameter } from '../RunInputsDialog.js';
 import { ExpressionField } from './ExpressionField.js';
+import { choicesForPick, withPicked } from './expression-picks.js';
 import { PanelSection } from './PanelSection.js';
 import { NumberField, Select } from './fields.js';
-import { blockMenuItems, linkMenuItems } from './value-menu.js';
-import { asExpression, shownValue, unlinkedValue, valueChoices } from './values.js';
+import { linkMenuItems } from './value-menu.js';
+import { usePickWhip } from './pick-whip.js';
+import type { PointMenu } from './pick-whip.js';
+import { asExpression, choiceFits, shownValue, unlinkedValue, valueChoices } from './values.js';
 import type { ValueChoice, ValueContext } from './values.js';
 
 const api = window.bildora;
@@ -124,45 +127,6 @@ function sourceOf(expression: string): string | undefined {
   }
 }
 
-interface Whip {
-  readonly name: string;
-  readonly from: { readonly x: number; readonly y: number };
-  readonly to: { readonly x: number; readonly y: number };
-}
-
-/** The canvas node of the block under a point of the window, with the block's id. */
-function nodeAt(x: number, y: number): { readonly id: string; readonly node: Element } | undefined {
-  for (const element of document.elementsFromPoint(x, y)) {
-    const node = element.closest('.react-flow__node');
-    const id = node?.getAttribute('data-id');
-    const kind = node?.classList;
-    if (
-      id !== null &&
-      id !== undefined &&
-      node !== null &&
-      (kind?.contains('react-flow__node-block') === true ||
-        kind?.contains('react-flow__node-loop') === true)
-    ) {
-      return { id, node };
-    }
-  }
-  return undefined;
-}
-
-/** The block under a point of the window. */
-function blockAt(x: number, y: number): string | undefined {
-  return nodeAt(x, y)?.id;
-}
-
-const WHIP_TARGET = 'is-whip-target';
-
-interface Menu {
-  readonly x: number;
-  readonly y: number;
-  readonly label: string;
-  readonly items: readonly MenuEntry[];
-}
-
 export interface RunFieldsProps<Block extends ValuesBlock = ValuesBlock> {
   readonly block: Block;
   readonly tools: readonly ToolView[];
@@ -183,8 +147,9 @@ export interface RunFieldsProps<Block extends ValuesBlock = ValuesBlock> {
 /**
  * A Run tool block, or a Run automation block, whose fields are the called automation's inputs.
  * Each value is the block's own, or worked out from others after `=`: typing `=`, the field's
- * menu, or dragging its pick-whip onto a block links it. Secrets have no field here: they only ever
- * come from a profile.
+ * menu, or dragging its pick-whip onto a block links it. Once linked, a pick adds its value after
+ * an operator, or else takes the place of the last value. Secrets have no field here: they only
+ * ever come from a profile.
  */
 export function RunFields<Block extends ValuesBlock>({
   block,
@@ -254,8 +219,8 @@ export function RunFields<Block extends ValuesBlock>({
         : [[parameter.name, value]];
     }),
   );
-  const [menu, setMenu] = useState<Menu | undefined>();
-  const [whip, setWhip] = useState<Whip | undefined>();
+  const [menu, setMenu] = useState<PointMenu | undefined>();
+  const whip = usePickWhip(setMenu);
   const toolLevel = tool?.level;
   const choices = useMemo(() => valueChoices(context, block.id), [context, block.id]);
 
@@ -339,19 +304,28 @@ export function RunFields<Block extends ValuesBlock>({
     );
   }
 
-  /** What a parameter can link to, each marked by whether it fits. */
+  /**
+   * What a parameter can link to, each marked by whether it fits. A value going into a longer
+   * expression only has to fit what is around it, so then every value fits.
+   */
   function fittingChoices(parameter: ParameterView): readonly ValueChoice[] {
-    return choices.map((choice) => ({
-      ...choice,
-      fits: fitsParameter(choice.type, parameter.type),
-    }));
+    return choicesForPick(
+      choices.map((choice) => ({ ...choice, fits: choiceFits(choice, parameter) })),
+      linked[parameter.name],
+    );
+  }
+
+  /** Links a picked value, or adds it to the expression the field already has. */
+  function pickInto(name: string, choice: ValueChoice): void {
+    const text = linked[name];
+    link(name, text === undefined ? choice.expression : withPicked(text, choice.expression));
   }
 
   function fieldMenu(parameter: ParameterView, x: number, y: number): void {
     const { name, label } = parameter;
     const expression = linked[name];
     const pick = (choice: ValueChoice): void => {
-      link(name, choice.expression);
+      pickInto(name, choice);
     };
     const source = expression === undefined ? undefined : sourceOf(expression);
     const items: MenuEntry[] = [
@@ -399,65 +373,6 @@ export function RunFields<Block extends ValuesBlock>({
     setMenu({ x, y, label: t('canvas.fieldMenu', { label }), items });
   }
 
-  function startWhip(parameter: ParameterView, event: ReactPointerEvent<HTMLButtonElement>): void {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    const from = { x: event.clientX, y: event.clientY };
-    setWhip({ name: parameter.name, from, to: from });
-    const fitting = fittingChoices(parameter);
-    /** The block under the tip, highlighted because one of its values fits the field. */
-    let marked: Element | undefined;
-    const mark = (node: Element | undefined): void => {
-      if (node === marked) return;
-      marked?.classList.remove(WHIP_TARGET);
-      node?.classList.add(WHIP_TARGET);
-      marked = node;
-    };
-    const move = (moved: PointerEvent): void => {
-      setWhip((current) =>
-        current === undefined
-          ? undefined
-          : { ...current, to: { x: moved.clientX, y: moved.clientY } },
-      );
-      const under = nodeAt(moved.clientX, moved.clientY);
-      const fits =
-        under !== undefined &&
-        fitting.some(
-          (choice) =>
-            choice.block === under.id &&
-            (choice.group === 'setting' || choice.group === 'result' || choice.group === 'loop'),
-        );
-      mark(fits ? under.node : undefined);
-    };
-    const stop = (): void => {
-      mark(undefined);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('keydown', cancel);
-      setWhip(undefined);
-    };
-    const up = (released: PointerEvent): void => {
-      stop();
-      const target = blockAt(released.clientX, released.clientY);
-      if (target === undefined) return;
-      const items = blockMenuItems(fitting, target, (choice) => {
-        link(parameter.name, choice.expression);
-      });
-      setMenu({
-        x: released.clientX,
-        y: released.clientY,
-        label: t('canvas.fieldMenu', { label: parameter.label }),
-        items,
-      });
-    };
-    const cancel = (key: KeyboardEvent): void => {
-      if (key.key === 'Escape') stop();
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('keydown', cancel);
-  }
-
   const problems = Object.fromEntries(
     parameters.flatMap((parameter) => {
       if (Object.hasOwn(linked, parameter.name)) return [];
@@ -491,7 +406,13 @@ export function RunFields<Block extends ValuesBlock>({
         aria-label={t('canvas.pickWhip', { label: parameter.label })}
         title={t('canvas.pickWhip', { label: parameter.label })}
         onPointerDown={(event) => {
-          startWhip(parameter, event);
+          whip.start(event, {
+            choices: fittingChoices(parameter),
+            label: t('canvas.fieldMenu', { label: parameter.label }),
+            pick: (choice) => {
+              pickInto(parameter.name, choice);
+            },
+          });
         }}
         onClick={(event) => {
           // From the keyboard, the menu offers the same links.
@@ -594,9 +515,9 @@ export function RunFields<Block extends ValuesBlock>({
             savedSecrets={[]}
             disabled={false}
             onChange={setValue}
-            onBrowse={(name) => {
+            onBrowse={(name, request) => {
               void api
-                .pickPath()
+                .pickPath(request)
                 .then((path) => {
                   if (path !== undefined) setValue(name, path);
                 })
@@ -660,12 +581,7 @@ export function RunFields<Block extends ValuesBlock>({
           }}
         />
       )}
-      {whip === undefined ? null : (
-        <svg className="pick-whip-line" aria-hidden="true">
-          <line x1={whip.from.x} y1={whip.from.y} x2={whip.to.x} y2={whip.to.y} />
-          <circle cx={whip.to.x} cy={whip.to.y} r={4} />
-        </svg>
-      )}
+      {whip.line}
     </>
   );
 }

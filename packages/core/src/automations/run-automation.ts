@@ -919,6 +919,7 @@ export function startAutomationRun(options: AutomationRunOptions): AutomationRun
       const exists = asksDisk && path !== '' && (await pathExists(path));
       return valueRuleHolds(rule.operator, read, value, exists);
     }
+    if (rule.field === 'expression') return ruleValue(frame, rule.read.expression) === true;
     const known = resultOf(frame, rule.block);
     if (rule.field === 'result') {
       const actual = known?.result ?? 'skipped';
@@ -932,15 +933,22 @@ export function startAutomationRun(options: AutomationRunOptions): AutomationRun
           : `Block "${rule.block}" left no exit code to read`,
       );
     }
+    const compared = isExpressionValue(rule.value)
+      ? Number(ruleValue(frame, rule.value.expression))
+      : rule.value;
     switch (rule.operator) {
       case 'equals':
-        return code === rule.value;
+        return code === compared;
       case 'not-equals':
-        return code !== rule.value;
+        return code !== compared;
       case 'greater-than':
-        return code > rule.value;
+        return code > compared;
       case 'less-than':
-        return code < rule.value;
+        return code < compared;
+      case 'at-least':
+        return code >= compared;
+      case 'at-most':
+        return code <= compared;
     }
   }
 

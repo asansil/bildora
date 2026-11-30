@@ -15,17 +15,20 @@ The frame's header says what the loop goes through, with the values you set stan
 
 ### The While condition
 
-The condition is one yes/no [expression](expressions.md), such as:
+The condition is written with rules, as an If's (see [Conditions](expressions.md#conditions)): each rule has a Value, a Compare and a With, and with more than one rule, **Go on while** says whether all of them must hold or any one. Right-click a rule and choose **Write as expression** to type it as a yes/no [expression](expressions.md) instead, for what rules cannot say; **Use fields** turns it back when it still has the shape of a rule.
+
+The file keeps the whole condition as one expression, the rules joined by `and` or `or`, such as:
 
 ```text
-= steps.Check1.result != "completed"
-= not exists(inputs.done) and loop.index < 20
-= steps.Count1.outputs.files < inputs.limit
+steps.Check1.result != "completed"
+not exists(inputs.done) and loop.index < 20
+steps.Count1.outputs.files < inputs.limit
 ```
 
-Under the field, the condition reads back as a sentence, and quick pieces add a block that failed, a file that exists, the rounds done, or an `and`. As you type, it suggests what it can read:
+An expression written by hand opens as one rule per part of its `and` or `or` chain, and a part with no shape of a rule stays an expression. Under the rules, the condition reads back as a sentence. A rule's Value offers what the condition can read:
 
 - the automation's inputs and the outputs of blocks before the loop;
+- how blocks before the loop ended, and the exit code of a run block before it;
 - what the blocks inside left in the previous round, and how each ended, as `steps.<block>.result`. On the first check no round has run yet, so outputs read as empty values (empty text, 0, no, an empty list), and results read `skipped`;
 - `loop.index`, which here is the number of rounds done, 0 on the first check.
 

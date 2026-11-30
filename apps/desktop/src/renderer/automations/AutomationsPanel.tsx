@@ -24,7 +24,7 @@ interface AutomationsPanelProps {
   readonly onRename: (id: string) => void;
   /** Saves a copy under a new id and opens it. */
   readonly onDuplicate: (id: string) => void;
-  /** Asks before deleting the automation's file. */
+  /** Asks before deleting the automation's file. Delete on a row does the same. */
   readonly onRemove: (id: string) => void;
 }
 
@@ -118,6 +118,10 @@ export function AutomationsPanel({
                   } else if (event.key === 'F2') {
                     event.preventDefault();
                     onRename(item.id);
+                  } else if (event.key === 'Delete') {
+                    event.preventDefault();
+                    // Like the menu, which disables Delete while the automation runs.
+                    if (state !== 'running') onRemove(item.id);
                   }
                 }}
                 onClick={() => {
@@ -167,6 +171,7 @@ export function AutomationsPanel({
             'separator',
             {
               label: t('automation.remove'),
+              shortcut: 'Del',
               danger: true,
               ...(stateOf(menu.id) === 'running' ? { disabled: true } : {}),
               run: () => {

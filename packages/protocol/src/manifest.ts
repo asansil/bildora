@@ -44,6 +44,41 @@ export function isValidIdentifier(value: string): boolean {
 
 const nonEmpty = z.string().min(1);
 
+/** What Browse picks for a path: a file, or a folder. */
+export const PATH_PICKS = ['file', 'folder'] as const;
+
+export type PathPick = (typeof PATH_PICKS)[number];
+
+/** Most extensions a path can limit Browse to. */
+export const PATH_EXTENSIONS_MAX = 50;
+
+/** An extension without its dot, such as `log`. */
+export const PATH_EXTENSION_PATTERN = /^[a-zA-Z0-9]{1,16}$/;
+
+/**
+ * What a path value says about what it names: a file or a folder, so Browse opens the right
+ * dialog, and for a file the extensions Browse lets the user choose. A file of any kind when left
+ * out.
+ */
+export const pathFields = {
+  pick: z.enum(PATH_PICKS).optional(),
+  extensions: z
+    .array(z.string().regex(PATH_EXTENSION_PATTERN))
+    .min(1)
+    .max(PATH_EXTENSIONS_MAX)
+    .optional(),
+};
+
+/** A folder has no extension to limit Browse to. */
+export function pathFieldsFit(value: {
+  readonly pick?: PathPick | undefined;
+  readonly extensions?: readonly string[] | undefined;
+}): boolean {
+  return value.pick !== 'folder' || value.extensions === undefined;
+}
+
+export const PATH_FOLDER_EXTENSIONS = 'A path that names a folder cannot list file extensions';
+
 const commandSchema = z.strictObject({
   program: nonEmpty,
   args: z.array(z.string()).default([]),
@@ -68,11 +103,14 @@ const parameterSchema = z.discriminatedUnion('type', [
     secret: z.boolean().default(false),
     default: z.string().optional(),
   }),
-  z.strictObject({
-    ...parameterFields,
-    type: z.literal('path'),
-    default: z.string().optional(),
-  }),
+  z
+    .strictObject({
+      ...parameterFields,
+      type: z.literal('path'),
+      ...pathFields,
+      default: z.string().optional(),
+    })
+    .refine(pathFieldsFit, { message: PATH_FOLDER_EXTENSIONS, path: ['extensions'] }),
   z.strictObject({
     ...parameterFields,
     type: z.literal('integer'),

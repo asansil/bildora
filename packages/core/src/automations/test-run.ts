@@ -319,6 +319,7 @@ function readsOf(block: AutomationBlock): { block: string; output?: string; fiel
           ...(target.field === undefined ? {} : { field: target.field }),
         });
       }
+      if (target.kind === 'exit-code') reads.push({ block: target.block });
     }
   }
   const texts: string[] = [];

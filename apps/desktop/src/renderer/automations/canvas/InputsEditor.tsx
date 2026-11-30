@@ -5,17 +5,40 @@ import type { AutomationInputDeclaration } from '@bildora/protocol';
 import { t } from '../../../shared/i18n/translate.js';
 import { without } from '../automation-draft.js';
 import { NameField, Select } from './fields.js';
+import { extensionsOf } from './input-extensions.js';
 
 type InputType = AutomationInputDeclaration['type'];
 
-const INPUT_TYPES: readonly InputType[] = [
+type PathInput = Extract<AutomationInputDeclaration, { type: 'path' }>;
+
+/** What Kind of value offers: the types, with a path split into a file and a folder. */
+type InputKind = Exclude<InputType, 'path'> | 'file' | 'folder';
+
+const INPUT_KINDS: readonly InputKind[] = [
   'string',
-  'path',
+  'file',
+  'folder',
   'integer',
   'number',
   'boolean',
   'choice',
 ];
+
+function kindOf(input: AutomationInputDeclaration): InputKind {
+  return input.type === 'path' ? (input.pick ?? 'file') : input.type;
+}
+
+/** An input of another kind. A path keeps its default when it only turns from file to folder. */
+function rekinded(input: AutomationInputDeclaration, kind: InputKind): AutomationInputDeclaration {
+  if (kind !== 'file' && kind !== 'folder') return retyped(input, kind);
+  const path = (input.type === 'path' ? input : retyped(input, 'path')) as PathInput;
+  const file = without(path, 'pick') as PathInput;
+  // A folder has no extensions, and a file keeps the ones it had.
+  return kind === 'folder'
+    ? { ...(without(file, 'extensions') as PathInput), pick: 'folder' }
+    : file;
+}
+
 const INPUT_NAME = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
 
 /** An input of another type, keeping what both types share. */
@@ -162,15 +185,28 @@ export function InputsEditor({
           />
           <Select
             label={t('canvas.inputType')}
-            value={input.type}
-            options={INPUT_TYPES.map((type) => ({
-              value: type,
-              label: t(`canvas.inputType.${type}`),
+            value={kindOf(input)}
+            options={INPUT_KINDS.map((kind) => ({
+              value: kind,
+              label: t(`canvas.inputType.${kind}`),
             }))}
-            onChange={(type) => {
-              if (type !== input.type) set(index, retyped(input, type));
+            onChange={(kind) => {
+              if (kind !== kindOf(input)) set(index, rekinded(input, kind));
             }}
           />
+          {kindOf(input) === 'file' && input.type === 'path' ? (
+            <ExtensionsField
+              extensions={input.extensions ?? []}
+              onChange={(extensions) => {
+                set(
+                  index,
+                  extensions.length === 0
+                    ? without(input, 'extensions')
+                    : { ...input, extensions: [...extensions] },
+                );
+              }}
+            />
+          ) : null}
           {input.type === 'choice' ? (
             <ChoicesField
               choices={input.choices}
@@ -288,6 +324,37 @@ function ChoicesField({
           if (next.length > 0) onChange(next);
         }}
       />
+    </div>
+  );
+}
+
+/** The extensions Browse lets the user choose for a file input. Empty allows any file. */
+function ExtensionsField({
+  extensions,
+  onChange,
+}: {
+  readonly extensions: readonly string[];
+  readonly onChange: (extensions: readonly string[]) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor={id}>
+        {t('canvas.inputExtensions')}
+      </label>
+      <input
+        id={id}
+        defaultValue={extensions.join(', ')}
+        placeholder={t('canvas.inputExtensionsAny')}
+        spellCheck={false}
+        aria-describedby={`${id}-hint`}
+        onChange={(event) => {
+          onChange(extensionsOf(event.target.value));
+        }}
+      />
+      <p className="field-hint" id={`${id}-hint`}>
+        {t('canvas.inputExtensionsHint')}
+      </p>
     </div>
   );
 }

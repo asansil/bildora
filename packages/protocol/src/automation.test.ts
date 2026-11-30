@@ -249,6 +249,8 @@ describe('values worked out from others', () => {
   it('accepts inputs on Start, with unique names and a default among the choices', () => {
     const inputs = [
       { name: 'file', type: 'path', label: 'File', required: true },
+      { name: 'folder', type: 'path', pick: 'folder' },
+      { name: 'log', type: 'path', extensions: ['log', 'txt'] },
       { name: 'size', type: 'integer', default: 100 },
       { name: 'mode', type: 'choice', choices: ['a', 'b'], default: 'b' },
     ];
@@ -261,6 +263,16 @@ describe('values worked out from others', () => {
     expect(issues({ ...base, blocks: [{ ...start, inputs: choice }], connections: [] })).toEqual([
       'The default of input "mode" is not one of its choices',
     ]);
+    for (const wrong of [
+      { name: 'key', type: 'string', pick: 'folder' },
+      { name: 'where', type: 'path', pick: 'drive' },
+      { name: 'where', type: 'path', pick: 'folder', extensions: ['log'] },
+      { name: 'where', type: 'path', extensions: ['*.log'] },
+    ]) {
+      expect(
+        issues({ ...base, blocks: [{ ...start, inputs: [wrong] }], connections: [] }),
+      ).not.toEqual([]);
+    }
     const secret = [{ name: 'key', type: 'string', secret: true }];
     expect(
       issues({ ...base, blocks: [{ ...start, inputs: secret }], connections: [] }),

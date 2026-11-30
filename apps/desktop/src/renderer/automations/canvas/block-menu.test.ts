@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AutomationBlock } from '@bildora/protocol';
-import type { MenuEntry } from '../../shell/menu-model.js';
+import { isHeading } from '../../shell/menu-model.js';
+import type { MenuCommand, MenuEntry } from '../../shell/menu-model.js';
 import { blockMenu, noteMenu } from './block-menu.js';
 import type { BlockMenuActions } from './block-menu.js';
 
@@ -8,9 +9,14 @@ const nothing = (): void => undefined;
 const add: MenuEntry[] = [{ label: 'Search…', run: nothing }];
 const actions: BlockMenuActions = { addAfter: add, rename: nothing, copyId: nothing };
 const labels = (entries: readonly MenuEntry[]) =>
-  entries.map((entry) => (entry === 'separator' ? '—' : entry.label));
+  entries.map((entry) =>
+    entry === 'separator' ? '—' : isHeading(entry) ? `# ${entry.heading}` : entry.label,
+  );
 const item = (entries: readonly MenuEntry[], label: string) =>
-  entries.find((entry) => entry !== 'separator' && entry.label === label);
+  entries.find(
+    (entry): entry is MenuCommand =>
+      entry !== 'separator' && !isHeading(entry) && entry.label === label,
+  );
 
 const run: AutomationBlock = { id: 'extract', type: 'run', tool: 'acme.extract' };
 const runActions: BlockMenuActions = {
@@ -77,9 +83,7 @@ describe('blockMenu', () => {
     );
     expect(item(menu, 'Show on canvas')).toBeDefined();
     const select = item(menu, 'Select');
-    expect(
-      select !== undefined && select !== 'separator' ? labels(select.items ?? []) : [],
-    ).toEqual(['Upstream', 'Downstream', 'Inside']);
+    expect(labels(select?.items ?? [])).toEqual(['Upstream', 'Downstream', 'Inside']);
   });
 
   it('greys what needs one block while several are chosen, keeping the shape', () => {

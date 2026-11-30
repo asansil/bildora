@@ -114,9 +114,9 @@ export function TestDialog({
             onChange={(field, value) => {
               setValues((current) => ({ ...current, [field]: value }));
             }}
-            onBrowse={(field) => {
+            onBrowse={(field, request) => {
               void api
-                .pickPath()
+                .pickPath(request)
                 .then((path) => {
                   if (path !== undefined) setValues((current) => ({ ...current, [field]: path }));
                 })

@@ -30,7 +30,7 @@ import { ForSettings, WhileSettings } from './LoopSettings.js';
 import { PanelSection } from './PanelSection.js';
 import { StartSettings } from './StartSettings.js';
 import { RunFields } from './RunFields.js';
-import { sharedValues, usersOf, valueChoices } from './values.js';
+import { ruleChoices, sharedValues, usersOf, valueChoices } from './values.js';
 import type { ValueContext } from './values.js';
 
 /** The tabs of a block's panel, in order. */
@@ -144,6 +144,7 @@ export function BlockSettings({
     .filter(({ id, type }) => id !== block.id && type !== 'start')
     .map(({ id }) => ({ id, name: nameOf(id) }));
   const choices = useMemo(() => valueChoices(context, block.id), [context, block.id]);
+  const rules = useMemo(() => ruleChoices(context, block.id), [context, block.id]);
   /** Problems about a value, worded, by the label of the field or rule they name. */
   const fieldProblems = new Map(
     problems.flatMap((problem) => {
@@ -234,8 +235,8 @@ export function BlockSettings({
           <PanelSection id="if.condition" title={t('canvas.sectionCondition')}>
             <ConditionEditor
               condition={block.condition}
-              sources={sources}
-              choices={choices}
+              blockId={block.id}
+              choices={rules}
               context={context}
               nameOf={nameOf}
               onChange={(condition) => {
@@ -272,8 +273,8 @@ export function BlockSettings({
                 />
                 <ConditionEditor
                   condition={branch.condition}
-                  sources={sources}
-                  choices={choices}
+                  blockId={block.id}
+                  choices={rules}
                   context={context}
                   nameOf={nameOf}
                   onChange={(condition) => {

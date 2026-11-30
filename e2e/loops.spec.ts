@@ -342,6 +342,31 @@ test('a While checks before each round, reads its condition back, and its frame 
   });
   await expect(node(window, 'While1').getByTestId('loop-round')).toHaveText('Round 2 / 2');
   await shot(window, 'while-run');
+
+  // The condition is written with rules, as an If's, and the file keeps one expression.
+  await window.getByRole('button', { name: 'Back to editing' }).click();
+  await header(window, 'While1').click();
+  const rule = settings.getByTestId('condition-rule');
+  await expect(rule.getByLabel('Value', { exact: true })).toHaveValue('While1 › rounds done');
+  await expect(rule.getByLabel('Compare', { exact: true })).toHaveValue('less-than');
+  await rule.getByLabel('With', { exact: true }).fill('3');
+  await expect(settings.getByTestId('while-readback')).toHaveText(
+    'Goes on while rounds done is less than 3',
+  );
+  await settings.getByRole('button', { name: 'Add a rule' }).click();
+  await expect(settings.getByTestId('condition-rule')).toHaveCount(2);
+  await settings.getByLabel('Go on while', { exact: true }).selectOption('any');
+  await expect(settings.getByTestId('while-readback')).toContainText(' or ');
+  await settings
+    .getByTestId('condition-rule')
+    .nth(1)
+    .getByRole('button', { name: /Remove/ })
+    .click();
+  await rule.click({ button: 'right', position: { x: 4, y: 4 } });
+  await window.getByRole('menuitem', { name: 'Write as expression' }).click();
+  await expect(rule.getByLabel('Condition', { exact: true })).toHaveValue('loop.index < 3');
+  await save(window);
+  await expect.poll(() => readFile(automationFile('polled'), 'utf8')).toContain('loop.index < 3');
 });
 
 const REPORT = `name: Report
