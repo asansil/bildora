@@ -1731,3 +1731,24 @@
 .schedule-notice p {
   margin: 0;
 }
+
+/* Beside the pointer while a drag is over what Shift would connect it to. */
+.canvas-shift-hint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  padding: 2px var(--bildora-space-2);
+  background: var(--bildora-surface-raised);
+  border: 1px solid var(--bildora-border);
+  border-radius: var(--bildora-radius-md);
+  box-shadow: var(--bildora-shadow-overlay);
+  font-size: var(--bildora-text-xs);
+  color: var(--bildora-text);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.canvas-shift-hint[hidden] {
+  display: none;
+}

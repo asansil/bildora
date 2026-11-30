@@ -666,6 +666,8 @@ export const en = {
   'canvas.outputNotConnected': 'Not connected',
   'canvas.targetCount': { one: '{count} block can follow', other: '{count} blocks can follow' },
   'canvas.added': 'Added after {after}',
+  'canvas.addedBefore': 'Added before {after}',
+  'canvas.shiftToConnect': 'Hold Shift to connect it',
   'canvas.connected': 'Connected {from}, {output}, to {to}',
   'canvas.deleted': 'Deleted {names}',
   'canvas.deletedConnections': {

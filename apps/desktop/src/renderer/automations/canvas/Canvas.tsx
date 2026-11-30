@@ -81,6 +81,9 @@ import {
   removeItems,
   resizeLoop,
   sizeOf,
+  joinAfter,
+  joinBefore,
+  placeBeside,
   spliceEnds,
   spliceInto,
   toggleDisabled,
@@ -88,7 +91,7 @@ import {
   upstreamOf,
   withFramePositions,
 } from './flow-document.js';
-import type { ConnectionRef, FlowClip } from './flow-document.js';
+import type { BlockEnds, ConnectionRef, DropPort, FlowClip } from './flow-document.js';
 import { ContextMenu } from '../../shell/ContextMenu.js';
 import type { MenuEntry } from '../../shell/menu-model.js';
 import { arrangeEntries, commandItem, optionsEntries, scaleEntries } from './canvas-commands.js';
@@ -238,6 +241,7 @@ function keepCopy(clip: FlowClip): void {
 
 /** How far from a port the pointer still points at it, as its hit area reaches. */
 const PORT_REACH = 6;
+const NO_IDS: ReadonlySet<string> = new Set();
 
 /** The port under the pointer, and where it is in the canvas. */
 interface HoveredPort {
@@ -256,7 +260,12 @@ function isSide(value: string | undefined): value is Side {
  * The port nearest the pointer within reach of it. An input lets the pointer through to the end of
  * a connection, so the pointer is tested against where the ports are rather than what it is over.
  */
-function portUnder(x: number, y: number, canvas: HTMLElement): HoveredPort | undefined {
+function portUnder(
+  x: number,
+  y: number,
+  canvas: HTMLElement,
+  skip: ReadonlySet<string> = NO_IDS,
+): HoveredPort | undefined {
   const area = canvas.getBoundingClientRect();
   let nearest: { port: HoveredPort; distance: number } | undefined;
   for (const handle of canvas.querySelectorAll<HTMLElement>('.react-flow__handle.handle')) {
@@ -272,7 +281,7 @@ function portUnder(x: number, y: number, canvas: HTMLElement): HoveredPort | und
     const block = handle.dataset['nodeid'];
     const port = handle.dataset['handleid'];
     const side = handle.dataset['side'];
-    if (block === undefined || port === undefined || !isSide(side)) continue;
+    if (block === undefined || port === undefined || !isSide(side) || skip.has(block)) continue;
     const distance = Math.hypot(x - (rect.left + rect.right) / 2, y - (rect.top + rect.bottom) / 2);
     if (nearest !== undefined && nearest.distance <= distance) continue;
     nearest = {
@@ -465,8 +474,11 @@ export interface CanvasProps {
   readonly onReplaceBlock?: (id: string, choice: NewBlock & { kind: 'run' }) => string | undefined;
   /** Tests a block alone, or runs from it onward, as its menu asks. */
   readonly onTestBlock?: (id: string, kind: 'block' | 'from') => void;
-  /** Adds a block after another, and gives the new block's id. */
-  readonly onAddAfter: (anchor: string, choice: NewBlock) => string | undefined;
+  /**
+   * Adds a block after another, and gives the new block's id. A block dropped onto one of the
+   * anchor's ports joins through that port: after an output, or before the anchor through its input.
+   */
+  readonly onAddAfter: (anchor: string, choice: NewBlock, port?: DropPort) => string | undefined;
   /** Moves keyboard focus to a block, as the blocks list asks. Changes each time it is asked. */
   readonly focusRequest?: { readonly id: string; readonly count: number };
   /** Snap to grid and right-angle connections, shared by every automation tab. */
@@ -508,14 +520,68 @@ function edgeUnder(
   return undefined;
 }
 
-/** The block drawn under a point of the screen, if any. */
-function blockUnder(x: number, y: number, within: HTMLElement | null): string | undefined {
+/** The block drawn under a point of the screen, if any, passing over the ones to skip. */
+function blockUnder(
+  x: number,
+  y: number,
+  within: HTMLElement | null,
+  skip: ReadonlySet<string> = NO_IDS,
+): string | undefined {
   for (const element of window.document.elementsFromPoint(x, y)) {
     const node = element.closest('.react-flow__node-block, .react-flow__node-loop');
     const id = node?.getAttribute('data-id');
-    if (id !== null && id !== undefined && within?.contains(node ?? null) === true) return id;
+    if (id === null || id === undefined || skip.has(id)) continue;
+    if (within?.contains(node ?? null) === true) return id;
   }
   return undefined;
+}
+
+/** A block let go on another joins it: through the port within reach, else after its body. */
+interface DropTarget {
+  readonly block: string;
+  readonly port?: HoveredPort;
+}
+
+function dropTargetUnder(
+  x: number,
+  y: number,
+  canvas: HTMLElement | null,
+  skip: ReadonlySet<string> = NO_IDS,
+): DropTarget | undefined {
+  if (canvas === null) return undefined;
+  const port = portUnder(x, y, canvas, skip);
+  if (port !== undefined) return { block: port.block, port };
+  const block = blockUnder(x, y, canvas, skip);
+  return block === undefined ? undefined : { block };
+}
+
+function dropTargetKey(target: DropTarget): string {
+  const { port } = target;
+  return `${target.block}\u0000${port === undefined ? '' : port.input ? 'in' : port.port}`;
+}
+
+function dropPortOf(target: DropTarget): DropPort | undefined {
+  const { port } = target;
+  if (port === undefined) return undefined;
+  return port.input ? { input: true } : { output: port.port };
+}
+
+/** Joins a block already on the canvas to the one it was let go on, and says where it went. */
+function joinOnto(
+  document: FlowDocument,
+  target: DropTarget,
+  ends: BlockEnds,
+): { document: FlowDocument; where: 'after' | 'before' | 'inside' } | undefined {
+  if (target.port?.input === true) {
+    const joined = joinBefore(document, target.block, ends);
+    return joined === undefined ? undefined : { document: joined, where: 'before' };
+  }
+  const joined = joinAfter(document, target.block, ends, target.port?.port);
+  if (joined === undefined) return undefined;
+  return {
+    document: joined.document,
+    where: joined.output === BODY_OUTPUT ? 'inside' : 'after',
+  };
 }
 
 /** True when a key goes to a text field, which keeps its own keys. */
@@ -830,9 +896,30 @@ export function Canvas({
    * While Shift is held on a dragged block: which block, and the connection it would go into,
    * with the answer for the last connection checked. Read when the drag ends.
    */
-  const splice = useRef<{ node: string; edge: string | undefined; fits: boolean } | undefined>(
-    undefined,
-  );
+  const splice = useRef<
+    | {
+        node: string;
+        edge: string | undefined;
+        fits: boolean;
+        /** Off every connection: the block or port under the pointer, and if it can be joined. */
+        onto?: DropTarget;
+        ontoKey?: string;
+        ontoFits?: boolean;
+      }
+    | undefined
+  >(undefined);
+  /** "Hold Shift to connect", beside the pointer while a drag is over what Shift would join. */
+  const hint = useRef<HTMLDivElement>(null);
+  const [hinting, setHinting] = useState(false);
+  const showHint = useCallback((point: { x: number; y: number } | undefined) => {
+    const box = container.current?.getBoundingClientRect();
+    if (point !== undefined && box !== undefined && hint.current !== null) {
+      hint.current.style.transform = `translate(${String(point.x - box.left + 16)}px, ${String(
+        point.y - box.top + 16,
+      )}px)`;
+    }
+    setHinting(point !== undefined);
+  }, []);
   const extraction = useRef<Extraction | undefined>(undefined);
   /** The connection whose end is being dragged to another block, and whether it found one. */
   const reconnecting = useRef<{ edge: Edge; done: boolean } | undefined>(undefined);
@@ -1238,6 +1325,17 @@ export function Canvas({
             if (shifted.edge !== undefined && shifted.fits && ends !== undefined) {
               const into = connectionOf(shifted.edge);
               updated = spliceInto(updated, into, ends.first, ends.tail) ?? updated;
+            } else if (shifted.onto !== undefined && shifted.ontoFits === true && ends) {
+              // Let go on a block, it joins it and moves beside it rather than covering it.
+              const joined = joinOnto(updated, shifted.onto, ends);
+              if (joined !== undefined) {
+                updated = placeBeside(
+                  joined.document,
+                  ends.first,
+                  shifted.onto.block,
+                  joined.where,
+                );
+              }
             }
           }
           updated = withFramePositions(updated);
@@ -1439,6 +1537,7 @@ export function Canvas({
       if (ends === undefined) {
         splice.current = undefined;
         setPreview(undefined);
+        setTargets(undefined);
         return true;
       }
       // The connections that would join the block are drawn at it, so they are never a target.
@@ -1446,38 +1545,69 @@ export function Canvas({
         const { from, to } = connectionOf(id);
         return ![from, to].some((end) => end === ends.first || end === ends.tail);
       });
+      // Off every connection, the block or port under the pointer is joined instead.
+      const own = new Set([ends.first, ends.tail]);
+      const onto = edge === undefined ? dropTargetUnder(x, y, container.current, own) : undefined;
+      const known = splice.current?.node === nodeId ? splice.current : undefined;
       if (edge === undefined) {
-        splice.current = { node: nodeId, edge: undefined, fits: false };
-      } else if (splice.current?.edge !== edge || splice.current.node !== nodeId) {
+        const ontoKey = onto === undefined ? '' : dropTargetKey(onto);
+        const ontoFits =
+          onto !== undefined &&
+          (known?.ontoKey === ontoKey
+            ? known.ontoFits === true
+            : joinOnto(base, onto, ends) !== undefined);
+        splice.current = {
+          node: nodeId,
+          edge: undefined,
+          fits: false,
+          ...(onto === undefined ? {} : { onto, ontoKey, ontoFits }),
+        };
+      } else if (known?.edge !== edge) {
         const fits = spliceInto(base, connectionOf(edge), ends.first, ends.tail) !== undefined;
         splice.current = { node: nodeId, edge, fits };
       }
-      const into = splice.current.fits ? splice.current.edge : undefined;
-      const key = `${nodeId}\u0000${into ?? ''}`;
-      if (preview?.key === key) return edge !== undefined;
-      const spliced =
-        into === undefined
+      const current = splice.current ?? { node: nodeId, edge: undefined, fits: false };
+      const into = current.fits ? current.edge : undefined;
+      const joining = current.ontoFits === true ? current.onto : undefined;
+      // The block it would join lights up, and names the port when on one.
+      setTargets((shown) =>
+        joining === undefined
           ? undefined
-          : spliceInto(base, connectionOf(into), ends.first, ends.tail);
-      if (spliced === undefined || into === undefined) {
-        // A block on its own changes nothing until it is over a connection it fits.
+          : shown?.size === 1 && shown.has(joining.block)
+            ? shown
+            : new Set([joining.block]),
+      );
+      setHoveredPort((shown) => (samePort(shown, joining?.port) ? shown : joining?.port));
+      const over = edge !== undefined || onto !== undefined;
+      const joinKey = joining === undefined ? '' : (current.ontoKey ?? '');
+      const key = `${nodeId}\u0000${into ?? ''}\u0000${joinKey}`;
+      if (preview?.key === key) return over;
+      const changed =
+        into !== undefined
+          ? spliceInto(base, connectionOf(into), ends.first, ends.tail)
+          : joining === undefined
+            ? undefined
+            : joinOnto(base, joining, ends)?.document;
+      if (changed === undefined) {
+        // A block on its own changes nothing until it is over something it can join.
         setPreview(
           base === document
             ? undefined
             : { key, connections: base.connections, pending: new Set<string>() },
         );
-        return edge !== undefined;
+        return over;
       }
-      const joined = spliced.connections.filter((item) => !base.connections.includes(item));
-      const replaced = base.connections.find(
-        (item) => edgeId(item.from, connectionOutput(item), item.to) === into,
-      );
+      const joined = changed.connections.filter((item) => !base.connections.includes(item));
+      // A connection the block goes into stays drawn faintly, so the pointer can stay on it.
+      const replaced = base.connections.find((item) => !changed.connections.includes(item));
       setPreview({
         key,
         connections:
-          replaced === undefined ? spliced.connections : [...spliced.connections, replaced],
+          replaced === undefined ? changed.connections : [...changed.connections, replaced],
         pending: new Set(joined.map((item) => edgeId(item.from, connectionOutput(item), item.to))),
-        replaced: into,
+        ...(replaced === undefined
+          ? {}
+          : { replaced: edgeId(replaced.from, connectionOutput(replaced), replaced.to) }),
       });
       return true;
     },
@@ -1497,8 +1627,21 @@ export function Canvas({
       if (!event.shiftKey || node.type !== 'block' || dragged.length !== 1 || point === undefined) {
         splice.current = undefined;
         setPreview(undefined);
+        setTargets(undefined);
+        // Over what Shift would join it to, a single block says so beside the pointer.
+        const single = node.type === 'block' && dragged.length === 1 && point !== undefined;
+        const own = new Set([node.id]);
+        const over =
+          single &&
+          (edgeUnder(point.clientX, point.clientY, container.current, (id) => {
+            const { from, to } = connectionOf(id);
+            return from !== node.id && to !== node.id;
+          }) !== undefined ||
+            dropTargetUnder(point.clientX, point.clientY, container.current, own) !== undefined);
+        showHint(over ? { x: point.clientX, y: point.clientY } : undefined);
         return;
       }
+      showHint(undefined);
       const { clientX: x, clientY: y } = point;
       if (follow(node.id, x, y)) return;
       // A connection being drawn again is missing for a frame or two, so a block let go right
@@ -1511,7 +1654,7 @@ export function Canvas({
       };
       retry.current = requestAnimationFrame(again);
     },
-    [follow],
+    [follow, showHint],
   );
 
   const onNodeDragStop = useCallback(() => {
@@ -1519,7 +1662,10 @@ export function Canvas({
     splice.current = undefined;
     extraction.current = undefined;
     setPreview(undefined);
-  }, []);
+    setTargets(undefined);
+    setHoveredPort(undefined);
+    showHint(undefined);
+  }, [showHint]);
 
   const nameOf = useCallback((id: string) => names.get(id) ?? id, [names]);
 
@@ -2522,31 +2668,54 @@ export function Canvas({
     if (reveal !== undefined) reveal_(reveal.id, reveal.center === true);
   }, [reveal, reveal_]);
 
+  /**
+   * The block a new block dropped at a point joins, and through which port: the port within reach,
+   * else the block under the point, which it follows from its first free output.
+   */
+  function forgetDrop(): void {
+    setSpliceEdge(undefined);
+    setTargets(undefined);
+    forgetPort();
+    showHint(undefined);
+  }
+
   function dragOver(event: DragEvent): void {
     if (readOnly || !event.dataTransfer.types.includes(LIBRARY_DRAG_TYPE)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
-    // With Shift, a new block goes into the connection it is let go over. What is dragged cannot
-    // be read until the drop, so any connection under it is offered.
-    setSpliceEdge(
-      event.shiftKey ? edgeUnder(event.clientX, event.clientY, container.current) : undefined,
+    // With Shift, a new block goes into the connection it is let go over, or joins the block or
+    // port under it, which lights up. What is dragged cannot be read until the drop, so anything
+    // under it is offered. Without Shift, it is only placed, and a hint says what Shift does.
+    const { clientX: x, clientY: y, shiftKey: shift } = event;
+    const edge = edgeUnder(x, y, container.current);
+    const onto = edge === undefined ? dropTargetUnder(x, y, container.current) : undefined;
+    setSpliceEdge(shift ? edge : undefined);
+    const lit = shift ? onto : undefined;
+    setTargets((known) =>
+      lit === undefined
+        ? undefined
+        : known?.size === 1 && known.has(lit.block)
+          ? known
+          : new Set([lit.block]),
     );
+    setHoveredPort((known) => (samePort(known, lit?.port) ? known : lit?.port));
+    showHint(!shift && (edge !== undefined || onto !== undefined) ? { x, y } : undefined);
   }
 
   function dragLeave(event: DragEvent): void {
     if (!(
       event.relatedTarget instanceof Node && container.current?.contains(event.relatedTarget)
     )) {
-      setSpliceEdge(undefined);
+      forgetDrop();
     }
   }
 
   function drop(event: DragEvent): void {
     const text = event.dataTransfer.getData(LIBRARY_DRAG_TYPE);
-    const edge = event.shiftKey
-      ? edgeUnder(event.clientX, event.clientY, container.current)
-      : undefined;
-    setSpliceEdge(undefined);
+    const { clientX: x, clientY: y, shiftKey: shift } = event;
+    const edge = shift ? edgeUnder(x, y, container.current) : undefined;
+    const onto = shift && edge === undefined ? dropTargetUnder(x, y, container.current) : undefined;
+    forgetDrop();
     if (readOnly || text === '') return;
     event.preventDefault();
     const choice = JSON.parse(text) as AddChoice;
@@ -2554,7 +2723,20 @@ export function Canvas({
       announce(t('canvas.callsItself'));
       return;
     }
-    const at = placed(flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+    if (onto !== undefined && choice.kind !== 'note') {
+      const next = onAddAfter(onto.block, choice, dropPortOf(onto));
+      if (next !== undefined) {
+        setFocused(next);
+        setAdded({ id: next });
+        announce(
+          t(onto.port?.input === true ? 'canvas.addedBefore' : 'canvas.added', {
+            after: nameOf(onto.block),
+          }),
+        );
+      }
+      return;
+    }
+    const at = placed(flow.screenToFlowPosition({ x, y }));
     if (edge === undefined) onAddAt(choice, at);
     else onAddAt(choice, at, connectionOf(edge));
   }
@@ -2587,6 +2769,9 @@ export function Canvas({
       }}
       onKeyDown={onKeyDown}
     >
+      <div ref={hint} className="canvas-shift-hint" aria-hidden="true" hidden={!hinting}>
+        {t('canvas.shiftToConnect')}
+      </div>
       <p id={`${prefix}-help`} className="visually-hidden">
         {t(readOnly ? 'canvas.keysRun' : 'canvas.keys')}
       </p>

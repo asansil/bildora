@@ -11,6 +11,10 @@ import {
   ungroup,
   updateGroup,
   addAfter,
+  addBefore,
+  joinAfter,
+  joinBefore,
+  placeBeside,
   addBlocks,
   connect,
   copyItems,
@@ -72,6 +76,71 @@ describe('flow document', () => {
     expect(document.positions['Extract1']?.x).toBeGreaterThan(
       sizeOf({ id: 'start', type: 'start' }).width,
     );
+  });
+
+  it('adds a block after the output it is dropped on, in between when that output is taken', () => {
+    let doc = emptyDocument();
+    doc = addAfter(doc, 'start', run(doc, 'acme.extract')).document;
+    doc = addAfter(doc, 'Extract1', run(doc, 'acme.report')).document;
+    // The Error output is free, so it leads to the new block.
+    const onError = addAfter(doc, 'Extract1', run(doc, 'acme.mail'), 'error');
+    expect(onError.output).toBe('error');
+    expect(onError.document.connections).toContainEqual({
+      from: 'Extract1',
+      output: 'error',
+      to: 'Mail1',
+    });
+    // Next leads to Report1 already, so the new block goes between them.
+    const onNext = addAfter(doc, 'Extract1', run(doc, 'acme.mail'), 'next');
+    expect(onNext.document.connections).toEqual([
+      { from: 'start', to: 'Extract1' },
+      { from: 'Extract1', to: 'Mail1' },
+      { from: 'Mail1', to: 'Report1' },
+    ]);
+    // An output the block does not have adds nothing.
+    expect(addAfter(doc, 'Extract1', run(doc, 'acme.mail'), 'true').document).toBe(doc);
+  });
+
+  it('adds a block before the one whose input it is dropped on, in its frame', () => {
+    let doc = emptyDocument();
+    doc = addAfter(doc, 'start', run(doc, 'acme.extract')).document;
+    const added = addBefore(doc, 'Extract1', run(doc, 'acme.report'));
+    expect(added.connections).toEqual([
+      { from: 'start', to: 'Extract1' },
+      { from: 'Report1', to: 'Extract1' },
+    ]);
+    expect(added.positions['Report1']?.x).toBeLessThan(added.positions['Extract1']?.x ?? 0);
+    // Nothing comes before Start.
+    expect(addBefore(doc, 'start', run(doc, 'acme.report'))).toBe(doc);
+  });
+
+  it('joins a block already on the canvas after or before another, and moves it beside', () => {
+    let doc = emptyDocument();
+    doc = addAfter(doc, 'start', run(doc, 'acme.extract')).document;
+    doc = addBlocks(doc, run(doc, 'acme.report'), { x: 0, y: 300 });
+    const report = { first: 'Report1', tail: 'Report1' };
+    // On the body, from the first free output; on a taken output, in between.
+    expect(joinAfter(doc, 'Extract1', report)?.document.connections).toContainEqual({
+      from: 'Extract1',
+      to: 'Report1',
+    });
+    expect(joinAfter(doc, 'start', report, 'next')?.document.connections).toEqual([
+      { from: 'start', to: 'Report1' },
+      { from: 'Report1', to: 'Extract1' },
+    ]);
+    // Before a block, through Next; never before Start, nor onto itself.
+    expect(joinBefore(doc, 'Extract1', report)?.connections).toContainEqual({
+      from: 'Report1',
+      to: 'Extract1',
+    });
+    expect(joinBefore(doc, 'start', report)).toBeUndefined();
+    expect(joinAfter(doc, 'Report1', report)).toBeUndefined();
+    // Moved beside, it no longer covers the block it was let go on.
+    const covering = moveItems(doc, { Report1: doc.positions['Extract1'] ?? { x: 0, y: 0 } });
+    const after = placeBeside(covering, 'Report1', 'Extract1', 'after');
+    expect(after.positions['Report1']?.x).toBeGreaterThan(after.positions['Extract1']?.x ?? 0);
+    const before = placeBeside(covering, 'Report1', 'Extract1', 'before');
+    expect(before.positions['Report1']?.x).toBeLessThan(before.positions['Extract1']?.x ?? 0);
   });
 
   it('gives each new block a free id, shared with notes and groups', () => {

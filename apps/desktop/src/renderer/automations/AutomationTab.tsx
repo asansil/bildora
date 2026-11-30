@@ -62,6 +62,7 @@ import type { CanvasCommands, EditorCommands } from './canvas/canvas-commands.js
 import {
   GAP_X,
   addAfter,
+  addBefore,
   addBlocks,
   inLoop,
   joinBodies,
@@ -92,7 +93,7 @@ import type { LibraryChoice } from './canvas/KeyboardDialogs.js';
 import { Outline } from './canvas/Outline.js';
 import { record, redo, replace, startHistory, undo } from './canvas/undo.js';
 import { placeMissing } from './canvas/layout.js';
-import type { ConnectionRef, FlowDocument, NewBlock } from './canvas/flow-document.js';
+import type { ConnectionRef, DropPort, FlowDocument, NewBlock } from './canvas/flow-document.js';
 import { useBlockProfiles } from './canvas/use-profiles.js';
 import { inputsOfFlow } from './canvas/values.js';
 import type { ValueContext } from './canvas/values.js';
@@ -817,6 +818,7 @@ function FlowEditor({
     at?: AutomationPosition,
     after?: string,
     into?: ConnectionRef,
+    port?: DropPort,
   ): string | undefined {
     const anchor = [after, only, lastAdded, 'start'].find(
       (id) => id !== undefined && document.positions[id] !== undefined,
@@ -854,8 +856,11 @@ function FlowEditor({
         x: place.x + past + 216 + GAP_X * 2,
         y: place.y,
       });
+    } else if (anchor !== undefined && port?.input === true) {
+      // Dropped onto a block's input, it comes before that block.
+      next = addBefore(document, anchor, blocks);
     } else if (anchor !== undefined) {
-      next = addAfter(document, anchor, blocks).document;
+      next = addAfter(document, anchor, blocks, port?.output).document;
     } else {
       const right = Math.max(
         ...document.blocks.map((block) => {
@@ -1493,7 +1498,7 @@ function FlowEditor({
               setSelected(new Set([replaced.id]));
               return replaced.id;
             }}
-            onAddAfter={(anchor, choice) => add(choice, undefined, anchor)}
+            onAddAfter={(anchor, choice, port) => add(choice, undefined, anchor, undefined, port)}
             {...(automation === undefined || running
               ? {}
               : {

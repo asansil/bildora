@@ -493,6 +493,12 @@ export interface ConnectionRef {
   readonly to: string;
 }
 
+/** The port of a block a new block is dropped onto: its input, or one of its outputs. */
+export interface DropPort {
+  readonly input?: boolean;
+  readonly output?: string;
+}
+
 /** What moves into or out of a connection as one: a block, or a Parallel with its Join. */
 export interface BlockEnds {
   /** Where the flow comes in. */
@@ -627,25 +633,35 @@ export function joinBodies(document: FlowDocument, entered: readonly string[]): 
 }
 
 /**
- * Adds a block after another, joined from the anchor's first free output that is not Error. After
- * a loop whose body is empty, it goes inside, as the first block of the body. Otherwise it joins
- * the anchor's own frame.
+ * Adds a block after another, joined from the anchor's first free output that is not Error, or
+ * from the output asked for. After a loop whose body is empty, or through Body, it goes inside, as
+ * the first block of the body. Otherwise it joins the anchor's own frame. An output that already
+ * leads somewhere gets the new block in between.
  */
 export function addAfter(
   document: FlowDocument,
   anchorId: string,
   added: readonly AutomationBlock[],
+  output?: string,
 ): { readonly document: FlowDocument; readonly output?: string } {
   const anchor = blockOf(document, anchorId);
   const at = document.positions[anchorId];
   if (anchor === undefined || at === undefined) return { document };
-  if (isLoopType(anchor.type) && freeOutputs(document, anchorId).includes(BODY_OUTPUT)) {
+  if (output !== undefined && !outputsOf(anchor).includes(output)) return { document };
+  const intoBody =
+    isLoopType(anchor.type) &&
+    (output === BODY_OUTPUT ||
+      (output === undefined && freeOutputs(document, anchorId).includes(BODY_OUTPUT)));
+  if (intoBody) {
     const blocks = inLoop(added, anchorId);
     const [first] = blocks;
     if (first === undefined) return { document };
     const frame = documentFrames(document).get(anchorId);
     const placed = addBlocks(document, blocks, insideCorner(frame ?? at));
-    return { document: connect(placed, anchorId, BODY_OUTPUT, first.id), output: BODY_OUTPUT };
+    if (freeOutputs(document, anchorId).includes(BODY_OUTPUT)) {
+      return { document: connect(placed, anchorId, BODY_OUTPUT, first.id), output: BODY_OUTPUT };
+    }
+    return { document: between(placed, anchorId, BODY_OUTPUT, blocks), output: BODY_OUTPUT };
   }
   const blocks = inLoop(added, loopOf(anchor));
   const [first] = blocks;
@@ -654,27 +670,169 @@ export function addAfter(
     ? (documentFrames(document).get(anchorId) ?? { ...at, ...sizeOf(anchor) })
     : { ...at, ...sizeOf(anchor) };
   const placed = addBlocks(document, blocks, { x: right.x + right.width + GAP_X, y: at.y });
-  const free = freeOutputs(document, anchorId).find(
-    (name) => name !== ERROR_OUTPUT && name !== BODY_OUTPUT,
+  const free = freeOutputs(document, anchorId).find((name) =>
+    output === undefined ? name !== ERROR_OUTPUT && name !== BODY_OUTPUT : name === output,
   );
   if (free !== undefined) {
     return { document: connect(placed, anchorId, free, first.id), output: free };
   }
   // A block whose only way on is taken gets the new one in between, as a list would.
-  const ways = outputsOf(anchor).filter((name) => name !== ERROR_OUTPUT && name !== BODY_OUTPUT);
+  const ways =
+    output === undefined
+      ? outputsOf(anchor).filter((name) => name !== ERROR_OUTPUT && name !== BODY_OUTPUT)
+      : [output];
   const [only] = ways;
+  if (ways.length !== 1 || only === undefined) return { document: placed };
+  return { document: between(placed, anchorId, only, blocks), output: only };
+}
+
+/**
+ * Puts new blocks after an output that already leads somewhere: the output leads to the first of
+ * them, and the last goes on through Next to where it led. Without a Next, they are only joined.
+ */
+function between(
+  document: FlowDocument,
+  from: string,
+  output: string,
+  blocks: readonly AutomationBlock[],
+): FlowDocument {
+  const [first] = blocks;
   const after = document.connections.find(
-    (connection) => connection.from === anchorId && connectionOutput(connection) === only,
+    (connection) => connection.from === from && connectionOutput(connection) === output,
   );
   const tail = blocks.find((block) => block.type === 'join') ?? blocks.at(-1);
-  if (ways.length !== 1 || only === undefined || after === undefined || tail === undefined) {
-    return { document: placed };
-  }
-  let joined = connect(placed, anchorId, only, first.id);
+  if (first === undefined || after === undefined || tail === undefined) return document;
+  let joined = connect(document, from, output, first.id);
   if (outputsOf(tail).includes(DEFAULT_OUTPUT)) {
     joined = connect(joined, tail.id, DEFAULT_OUTPUT, after.to);
   }
-  return { document: joined, output: only };
+  return joined;
+}
+
+/**
+ * Joins a block already on the canvas, with its Join for a Parallel, after another: from the output
+ * asked for, else from the first free one that is not Error, or into an empty loop's body. An
+ * output that already leads somewhere gets the block in between, when its tail has a free Next.
+ * Gives nothing when no connection is allowed there.
+ */
+export function joinAfter(
+  document: FlowDocument,
+  anchorId: string,
+  ends: BlockEnds,
+  output?: string,
+): { readonly document: FlowDocument; readonly output: string } | undefined {
+  const anchor = blockOf(document, anchorId);
+  if (anchor === undefined || anchorId === ends.first || anchorId === ends.tail) return undefined;
+  if (output !== undefined && !outputsOf(anchor).includes(output)) return undefined;
+  const free = freeOutputs(document, anchorId);
+  const chosen =
+    output ??
+    (isLoopType(anchor.type) && free.includes(BODY_OUTPUT)
+      ? BODY_OUTPUT
+      : free.find((name) => name !== ERROR_OUTPUT && name !== BODY_OUTPUT));
+  if (chosen !== undefined && free.includes(chosen)) {
+    if (!validTargets(document, anchorId, chosen).includes(ends.first)) return undefined;
+    return { document: connect(document, anchorId, chosen, ends.first), output: chosen };
+  }
+  const ways =
+    chosen === undefined
+      ? outputsOf(anchor).filter((name) => name !== ERROR_OUTPUT && name !== BODY_OUTPUT)
+      : [chosen];
+  const [only] = ways;
+  if (ways.length !== 1 || only === undefined) return undefined;
+  const after = document.connections.find(
+    (connection) => connection.from === anchorId && connectionOutput(connection) === only,
+  );
+  if (after === undefined) return undefined;
+  const spliced = spliceInto(
+    document,
+    { from: anchorId, output: only, to: after.to },
+    ends.first,
+    ends.tail,
+  );
+  return spliced === undefined ? undefined : { document: spliced, output: only };
+}
+
+/**
+ * Joins a block already on the canvas before another: its tail goes on to it through Next. Gives
+ * nothing when the tail's Next is taken or the connection is not allowed.
+ */
+export function joinBefore(
+  document: FlowDocument,
+  targetId: string,
+  ends: BlockEnds,
+): FlowDocument | undefined {
+  const target = blockOf(document, targetId);
+  if (target === undefined || target.type === 'start') return undefined;
+  if (targetId === ends.first || targetId === ends.tail) return undefined;
+  if (!freeOutputs(document, ends.tail).includes(DEFAULT_OUTPUT)) return undefined;
+  if (!validTargets(document, ends.tail, DEFAULT_OUTPUT).includes(targetId)) return undefined;
+  return connect(document, ends.tail, DEFAULT_OUTPUT, targetId);
+}
+
+/**
+ * Moves a block next to another it was let go on, so it does not cover it: on its right, on its
+ * left, or inside a loop's frame, in the first free spot from there.
+ */
+export function placeBeside(
+  document: FlowDocument,
+  id: string,
+  anchorId: string,
+  where: 'after' | 'before' | 'inside',
+): FlowDocument {
+  const block = blockOf(document, id);
+  const anchor = blockOf(document, anchorId);
+  const at = document.positions[anchorId];
+  if (block === undefined || anchor === undefined || at === undefined) return document;
+  const size = sizeOf(block);
+  const frame = isLoopType(anchor.type) ? documentFrames(document).get(anchorId) : undefined;
+  const around = frame ?? { ...at, ...sizeOf(anchor) };
+  const from =
+    where === 'inside'
+      ? insideCorner(around)
+      : {
+          x: where === 'after' ? around.x + around.width + GAP_X : around.x - GAP_X - size.width,
+          y: at.y,
+        };
+  // The block itself is not in the way of where it goes.
+  const others = Object.fromEntries(
+    Object.entries(document.positions).filter(([key]) => key !== id),
+  );
+  const spot = freeSpot({ ...document, positions: others }, from, size, loopOf(block));
+  return { ...document, positions: { ...document.positions, [id]: spot } };
+}
+
+/**
+ * Adds blocks before another, on its left and in its frame: the last of them goes on to it through
+ * Next, where that is allowed. What already led to it still does.
+ */
+export function addBefore(
+  document: FlowDocument,
+  targetId: string,
+  added: readonly AutomationBlock[],
+): FlowDocument {
+  const target = blockOf(document, targetId);
+  const at = document.positions[targetId];
+  if (target === undefined || at === undefined || target.type === 'start') return document;
+  const blocks = inLoop(added, loopOf(target));
+  const tail = blocks.find((block) => block.type === 'join') ?? blocks.at(-1);
+  if (tail === undefined) return document;
+  // addBlocks lays them out from the left, so they start as far left as they reach.
+  const width = blocks.reduce(
+    (sum, block, index) =>
+      sum +
+      sizeOf(block).width +
+      (index === blocks.length - 1 ? 0 : block.type === 'parallel' ? 216 + GAP_X * 2 : GAP_X),
+    0,
+  );
+  const placed = addBlocks(document, blocks, { x: at.x - GAP_X - width, y: at.y });
+  if (
+    !outputsOf(tail).includes(DEFAULT_OUTPUT) ||
+    !validTargets(placed, tail.id, DEFAULT_OUTPUT).includes(targetId)
+  ) {
+    return placed;
+  }
+  return connect(placed, tail.id, DEFAULT_OUTPUT, targetId);
 }
 
 /**

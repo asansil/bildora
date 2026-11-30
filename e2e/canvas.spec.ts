@@ -1054,7 +1054,7 @@ test('a block dropped with Shift from the library or the side panel goes into a 
   // Without Shift, the new block is only placed where it was dropped.
   await wait.dragTo(pane, { targetPosition: await at('Start', 'Next', 'extract') });
   await expect(block(window, 'Wait1')).toBeVisible();
-  expect(await connectionsShown(window)).toEqual(['start next extract']);
+  await expect.poll(() => connectionsShown(window)).toEqual(['start next extract']);
   await window.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(block(window, 'Wait1')).toHaveCount(0);
 
@@ -1081,6 +1081,177 @@ test('a block dropped with Shift from the library or the side panel goes into a 
   await expect
     .poll(() => connectionsShown(window))
     .toEqual(['Report1 next extract', 'Wait1 next Report1', 'start next Wait1']);
+});
+
+/** Small enough to open whole and centred, so every port is in view. */
+const CLOSE = `name: Close
+blocks:
+  - { id: start, type: start }
+  - { id: extract, type: run, tool: acme.extract }
+  - { id: report, type: run, tool: acme.report }
+connections:
+  - { from: start, to: extract }
+positions:
+  start: { x: 0, y: 0 }
+  extract: { x: 260, y: 0 }
+  report: { x: 260, y: 160 }
+`;
+
+/**
+ * Drags a block from the library over a point and drops it there, with or without Shift, as the
+ * library would. `hold` runs while it is over the point, before the drop.
+ */
+async function dropFromLibrary(
+  window: Page,
+  choice: Record<string, string>,
+  at: { x: number; y: number },
+  options: { shift?: boolean; hold?: () => Promise<void> } = {},
+): Promise<void> {
+  const dataTransfer = await window.evaluateHandle(
+    `(() => { const data = new DataTransfer(); data.setData('application/x-bildora-block', ${JSON.stringify(JSON.stringify(choice))}); return data; })()`,
+  );
+  const canvas = window.getByTestId('canvas');
+  const init = {
+    dataTransfer,
+    shiftKey: options.shift ?? true,
+    clientX: at.x,
+    clientY: at.y,
+    bubbles: true,
+  };
+  await canvas.dispatchEvent('dragover', init);
+  await options.hold?.();
+  await canvas.dispatchEvent('drop', init);
+}
+
+/** Waits until the view stops moving: two reads of where something is drawn agree. */
+async function steady(window: Page, target: Locator): Promise<void> {
+  let last = '';
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify(await target.boundingBox());
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { intervals: [150] },
+    )
+    .toBe(true);
+}
+
+/** Shows the whole flow, since each new block is brought into sight and the view moves. */
+async function showAll(window: Page): Promise<void> {
+  await steady(window, block(window, 'start'));
+  await (await canvasMenuBelowStart(window)).getByRole('menuitem', { name: 'Scale' }).click();
+  await window.getByRole('menuitem', { name: 'Scale to fit' }).click();
+  await steady(window, block(window, 'start'));
+}
+
+test('Shift joins a block from the library to the block or port it is dropped on', async () => {
+  await fakeTool('acme.extract', 'Extract', ['exit', '0']);
+  await fakeTool('acme.report', 'Report', ['exit', '0']);
+  await writeAutomation('close', CLOSE);
+  const { window } = await launchShell();
+  await openAutomation(window, 'Close');
+  await expect(block(window, 'report')).toBeVisible();
+  const middle = async (target: Locator) => {
+    const box = await target.boundingBox();
+    if (box === null) throw new Error('Not drawn');
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const hint = window.locator('.canvas-shift-hint');
+  const wait = { kind: 'wait-for-time' };
+
+  // Without Shift, a block over another only says what Shift does, and is placed beside it.
+  await dropFromLibrary(window, wait, await middle(block(window, 'report')), {
+    shift: false,
+    hold: async () => {
+      await expect(hint).toBeVisible();
+      await expect(hint).toHaveText('Hold Shift to connect it');
+    },
+  });
+  await expect(hint).toBeHidden();
+  await expect(block(window, 'Wait1')).toBeVisible();
+  await expect.poll(() => connectionsShown(window)).toEqual(['start next extract']);
+  await window.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(block(window, 'Wait1')).toHaveCount(0);
+
+  // On a block's body, it follows from the first free output.
+  await steady(window, block(window, 'start'));
+  await dropFromLibrary(window, wait, await middle(block(window, 'report')));
+  await expect(block(window, 'Wait1')).toBeVisible();
+  await expect
+    .poll(() => connectionsShown(window))
+    .toEqual(['report next Wait1', 'start next extract']);
+
+  // On a block's input, it comes before it.
+  await showAll(window);
+  const input = block(window, 'report').locator('.react-flow__handle.target');
+  await dropFromLibrary(window, wait, await middle(input));
+  await expect(block(window, 'Wait2')).toBeVisible();
+  await expect
+    .poll(() => connectionsShown(window))
+    .toEqual(['Wait2 next report', 'report next Wait1', 'start next extract']);
+
+  // On an output that leads somewhere, it goes in between.
+  await showAll(window);
+  const next = block(window, 'start').locator('.react-flow__handle.source');
+  await dropFromLibrary(window, wait, await middle(next));
+  await expect(block(window, 'Wait3')).toBeVisible();
+  await expect
+    .poll(() => connectionsShown(window))
+    .toEqual(['Wait2 next report', 'Wait3 next extract', 'report next Wait1', 'start next Wait3']);
+});
+
+test('a block Shift-dragged on the canvas onto another joins it, and moves beside it', async () => {
+  await fakeTool('acme.extract', 'Extract', ['exit', '0']);
+  await fakeTool('acme.report', 'Report', ['exit', '0']);
+  await writeAutomation('close', CLOSE);
+  const { window } = await launchShell();
+  await openAutomation(window, 'Close');
+  await expect(block(window, 'report')).toBeVisible();
+  const hint = window.locator('.canvas-shift-hint');
+  const centre = async (target: Locator) => {
+    const box = await target.boundingBox();
+    if (box === null) throw new Error('Not drawn');
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+
+  // Without Shift, a block over another shows the hint and only moves.
+  await dragTo(window, block(window, 'report'), await centre(block(window, 'extract')));
+  await expect(hint).toBeVisible();
+  await window.mouse.up();
+  await expect(hint).toBeHidden();
+  await expect.poll(() => connectionsShown(window)).toEqual(['start next extract']);
+  await window.getByRole('button', { name: 'Undo', exact: true }).click();
+
+  // With Shift, let go on a block's body, it follows that block and moves beside it.
+  await steady(window, block(window, 'extract'));
+  await window.keyboard.down('Shift');
+  await dragTo(window, block(window, 'report'), await centre(block(window, 'extract')));
+  await expect(window.locator('.react-flow__node.is-target[data-id="extract"]')).toHaveCount(1);
+  await window.mouse.up();
+  await window.keyboard.up('Shift');
+  await expect
+    .poll(() => connectionsShown(window))
+    .toEqual(['extract next report', 'start next extract']);
+  const extractBox = await block(window, 'extract').boundingBox();
+  const reportBox = await block(window, 'report').boundingBox();
+  expect(reportBox?.x ?? 0).toBeGreaterThan((extractBox?.x ?? 0) + (extractBox?.width ?? 0));
+
+  // Shift-dragged out and let go on Start's taken Next, it goes in between.
+  await showAll(window);
+  await window.keyboard.down('Shift');
+  await dragTo(
+    window,
+    block(window, 'report'),
+    await centre(block(window, 'start').locator('.react-flow__handle.source')),
+  );
+  await window.mouse.up();
+  await window.keyboard.up('Shift');
+  await expect
+    .poll(() => connectionsShown(window))
+    .toEqual(['report next extract', 'start next report']);
 });
 
 const CHAIN = `name: Chain
