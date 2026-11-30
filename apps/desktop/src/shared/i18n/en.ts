@@ -82,6 +82,8 @@ export const en = {
   'nav.favorites': 'Favorites',
   'nav.workspaces': 'Workspaces',
   'nav.resizePanel': 'Resize panel',
+  'nav.hidePanel': 'Hide the side panel',
+  'nav.showPanel': 'Show the side panel',
 
   'category.moveUp': 'Move up',
   'category.moveDown': 'Move down',

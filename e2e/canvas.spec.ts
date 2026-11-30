@@ -875,11 +875,16 @@ test('the panels around the canvas resize and fold, and come back after a relaun
   );
 
   await shot(first.window, 'canvas-panels-resized');
-  await first.window.getByRole('button', { name: 'Hide settings' }).click();
+  // The handle in the middle of a divider folds its panel.
+  await foldHandle(first.window, 'Resize the settings panel', 'Hide settings');
   await expect(settings(first.window)).toBeHidden();
-  await first.window.getByRole('button', { name: 'Hide the lower panel' }).click();
+  // Dragging a divider most of the way to its edge folds the panel too.
+  await drag(first.window, separator(first.window, 'Resize the lower panel'), { x: 0, y: 260 });
   await expect(first.window.locator('.flow-lower-body')).toBeHidden();
-  await expect(separator(first.window, 'Resize the lower panel')).toHaveCount(0);
+  await expect(separator(first.window, 'Resize the lower panel')).toHaveAttribute(
+    'aria-valuenow',
+    '0',
+  );
   await shot(first.window, 'canvas-panels-folded');
   const layout = join(dataDir, 'workspaces', 'default', 'workspace.yaml');
   await expect.poll(() => readFile(layout, 'utf8')).toContain('lowerCollapsed: true');
@@ -898,17 +903,36 @@ test('the panels around the canvas resize and fold, and come back after a relaun
   await window.getByRole('tab', { name: 'Blocks list' }).click();
   await expect(window.locator('.flow-lower-body')).toBeVisible();
   await expect(separator(window, 'Resize the lower panel')).toHaveAttribute('aria-valuenow', '280');
-  await window.getByRole('button', { name: 'Show settings' }).click();
+  await foldHandle(window, 'Resize the settings panel', 'Show settings');
   await expect(settings(window)).toBeVisible();
   await expect(separator(window, 'Resize the settings panel')).toHaveAttribute(
     'aria-valuenow',
     '332',
   );
-  await window.getByRole('button', { name: 'Hide blocks' }).click();
+  await foldHandle(window, 'Resize the blocks panel', 'Hide blocks');
   await expect(window.getByTestId('block-library')).toBeHidden();
-  await window.getByRole('button', { name: 'Show blocks' }).click();
+  await foldHandle(window, 'Resize the blocks panel', 'Show blocks');
   await expect(window.getByTestId('block-library')).toBeVisible();
+  // Dragged to its edge the panel folds, and dragged out again it opens where the pointer is.
+  await drag(window, separator(window, 'Resize the blocks panel'), { x: -240, y: 0 });
+  await expect(window.getByTestId('block-library')).toBeHidden();
+  await drag(window, separator(window, 'Resize the blocks panel'), { x: 230, y: 0 });
+  await expect(window.getByTestId('block-library')).toBeVisible();
+  await expect(separator(window, 'Resize the blocks panel')).toHaveAttribute(
+    'aria-valuenow',
+    '230',
+  );
 });
+
+/** Points at a divider, then at the fold handle that shows in its middle, and clicks it. */
+async function foldHandle(window: Page, divider: string, handle: string): Promise<void> {
+  // Near one end of the line: the handle itself covers its middle.
+  const line = window.getByRole('separator', { name: divider });
+  const box = await line.boundingBox();
+  if (box === null) throw new Error('The divider is not on screen');
+  await line.hover({ position: { x: box.width / 2, y: Math.min(10, box.height / 2) } });
+  await window.getByRole('button', { name: handle }).click();
+}
 
 /** The connections drawn, each as "from output to". */
 async function connectionsShown(window: Page): Promise<string[]> {

@@ -1426,27 +1426,178 @@ input[type='radio'] {
   border-top: 1px solid var(--bildora-border);
 }
 
-.panel-resizer {
+/* A divider takes no room: its line and its fold handle hang over the panels on each side. */
+.panel-divider {
   flex: none;
-  width: 4px;
-  margin-left: -2px;
-  margin-right: -2px;
   position: relative;
-  z-index: 1;
+  z-index: 3;
+  width: 0;
+}
+
+.panel-divider[data-orientation='horizontal'] {
+  width: auto;
+  height: 0;
+}
+
+.panel-resizer {
+  position: absolute;
+  inset: 0 -2px;
   cursor: col-resize;
   touch-action: none;
 }
 
-.panel-resizer[aria-orientation='horizontal'] {
-  width: auto;
-  height: 4px;
-  margin: -2px 0;
+.panel-divider[data-orientation='horizontal'] .panel-resizer {
+  inset: -2px 0;
   cursor: row-resize;
 }
 
 .panel-resizer:hover,
 .panel-resizer:focus-visible {
   background: var(--bildora-accent);
+}
+
+/*
+ * A folded panel's line is grabbed just beside its edge, away from where the panel was, so that it
+ * stays reachable where it meets another divider, as a folded block library does the side panel's.
+ */
+.panel-divider.is-folded[data-panel='before'] .panel-resizer {
+  inset: 0 -6px 0 2px;
+}
+
+.panel-divider.is-folded[data-panel='after'] .panel-resizer {
+  inset: 0 2px 0 -6px;
+}
+
+.panel-divider.is-folded[data-orientation='horizontal'] .panel-resizer {
+  inset: -6px 0 2px;
+}
+
+/* A folded side panel leaves only its edge, drawn by the divider. */
+.panel-divider.is-folded[data-orientation='vertical']::before {
+  content: '';
+  position: absolute;
+  inset: 0 -1px 0 0;
+  border-right: 1px solid var(--bildora-border);
+  pointer-events: none;
+}
+
+/*
+ * The fold handle sits in the middle of the line, on the side away from the panel. Pointing at the
+ * line shows it as a small bump; pointing at the bump grows it into a tab with its arrow. The
+ * button keeps the tab's size and lies beside the line, never over it, so what reacts to the
+ * pointer never changes size; only the shape drawn inside it grows.
+ */
+.panel-fold {
+  --fold-reach: 5px;
+  --fold-span: 20px;
+  position: absolute;
+  top: 50%;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 40px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--bildora-on-accent);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 120ms ease-out;
+}
+
+.panel-divider .panel-fold:hover:not(:disabled) {
+  --fold-reach: 15px;
+  --fold-span: 40px;
+  background: transparent;
+}
+
+/* The bump, and the tab it grows into, reach back to the line. */
+.panel-fold::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: -1px;
+  width: var(--fold-reach);
+  height: var(--fold-span);
+  border-radius: 0 4px 4px 0;
+  background: var(--bildora-accent);
+  transform: translateY(-50%);
+  transition:
+    width 140ms ease-out,
+    height 140ms ease-out;
+}
+
+.panel-divider[data-panel='before'] .panel-fold {
+  left: 2px;
+}
+
+.panel-divider[data-panel='after'] .panel-fold {
+  right: 2px;
+}
+
+.panel-divider[data-panel='after'] .panel-fold::after {
+  right: -1px;
+  left: auto;
+  border-radius: 4px 0 0 4px;
+}
+
+.panel-divider[data-orientation='horizontal'] .panel-fold {
+  top: auto;
+  right: auto;
+  bottom: 2px;
+  left: 50%;
+  width: 40px;
+  height: 14px;
+  transform: translateX(-50%);
+}
+
+.panel-divider[data-orientation='horizontal'] .panel-fold::after {
+  top: auto;
+  right: auto;
+  bottom: -1px;
+  left: 50%;
+  width: var(--fold-span);
+  height: var(--fold-reach);
+  border-radius: 4px 4px 0 0;
+  transform: translateX(-50%);
+}
+
+.panel-divider:hover .panel-fold,
+.panel-resizer:focus-visible + .panel-fold {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The line stays lit while the pointer is on its handle. */
+.panel-divider:has(.panel-fold:hover) .panel-resizer {
+  background: var(--bildora-accent);
+}
+
+.panel-fold .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  opacity: 0;
+  transition: opacity 100ms ease-out;
+}
+
+.panel-fold:hover .icon {
+  opacity: 1;
+  transition-delay: 60ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-fold,
+  .panel-fold::after,
+  .panel-fold .icon {
+    transition: none;
+  }
 }
 
 .favorite-button[aria-pressed='true'] .icon {

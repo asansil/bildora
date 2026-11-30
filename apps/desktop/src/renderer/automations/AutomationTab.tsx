@@ -2,10 +2,6 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { ReactFlowProvider } from '@xyflow/react';
 import {
   ArrowLeft,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
   CircleX,
   Hand,
   History,
@@ -109,7 +105,6 @@ const api = window.bildora;
 /** How long editing has to pause before the flow is checked. */
 const CHECK_DELAY_MS = 200;
 /** How wide a folded side panel stays, as a column of the canvas grid. */
-const STRIP = '36px';
 
 /** A run that went on past a failed block finished, but saying only that would hide the failure. */
 function finishedLabel(status: string, steps: readonly StepRunView[]): { readonly label?: string } {
@@ -945,8 +940,15 @@ function FlowEditor({
     onError,
   );
 
+  // Two changes in one event, such as a size put back and a fold, must not undo each other.
+  const latestPanels = useRef(panels);
+  useEffect(() => {
+    latestPanels.current = panels;
+  }, [panels]);
   function changePanels(change: AutomationPanelsView, commit = true): void {
-    onPanels({ ...panels, ...change }, commit);
+    const next = { ...latestPanels.current, ...change };
+    latestPanels.current = next;
+    onPanels(next, commit);
   }
 
   const folded = panels.foldedSections;
@@ -1166,9 +1168,9 @@ function FlowEditor({
   const lowerHeight = panels.lowerHeight ?? AUTOMATION_PANEL_SIZES.lowerHeight.default;
   // A resizer takes no room of its own: its column is as wide as nothing.
   const columns = [
-    runOnView === undefined ? (libraryCollapsed ? STRIP : `${String(libraryWidth)}px auto`) : '',
+    runOnView === undefined ? (libraryCollapsed ? 'auto' : `${String(libraryWidth)}px auto`) : '',
     'minmax(0, 1fr)',
-    settingsCollapsed ? STRIP : `auto ${String(settingsWidth)}px`,
+    settingsCollapsed ? 'auto' : `auto ${String(settingsWidth)}px`,
   ].join(' ');
   // The Output tab belongs to a run, and editing has none.
   if ((lower === 'output' || lower === 'data') && runOnView === undefined) setLower('problems');
@@ -1397,35 +1399,19 @@ function FlowEditor({
               ))
           : null}
         <div className="flow-body" style={{ gridTemplateColumns: columns }}>
-          {runOnView !== undefined ? null : libraryCollapsed ? (
-            <div className="flow-strip flow-strip-library">
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={t('canvas.showLibrary')}
-                title={t('canvas.showLibrary')}
-                aria-expanded="false"
-                onClick={() => {
-                  changePanels({ libraryCollapsed: false });
-                }}
-              >
-                <ChevronRight className="icon" aria-hidden="true" />
-              </button>
-            </div>
-          ) : (
+          {runOnView !== undefined ? null : (
             <>
-              <BlockLibrary
-                tools={tools}
-                automations={callable}
-                canJoin={canJoin}
-                onAdd={(choice) => {
-                  if (choice.kind === 'note') note();
-                  else add(choice);
-                }}
-                onCollapse={() => {
-                  changePanels({ libraryCollapsed: true });
-                }}
-              />
+              {libraryCollapsed ? null : (
+                <BlockLibrary
+                  tools={tools}
+                  automations={callable}
+                  canJoin={canJoin}
+                  onAdd={(choice) => {
+                    if (choice.kind === 'note') note();
+                    else add(choice);
+                  }}
+                />
+              )}
               <PanelResizer
                 value={libraryWidth}
                 {...AUTOMATION_PANEL_SIZES.libraryWidth}
@@ -1437,6 +1423,12 @@ function FlowEditor({
                 onCommit={(size) => {
                   changePanels({ libraryWidth: size });
                 }}
+                folded={libraryCollapsed}
+                onFold={(folded) => {
+                  changePanels({ libraryCollapsed: folded });
+                }}
+                foldLabel={t('canvas.hideLibrary')}
+                unfoldLabel={t('canvas.showLibrary')}
               />
             </>
           )}
@@ -1513,53 +1505,30 @@ function FlowEditor({
             onCommands={keepCommands}
             onError={onError}
           />
-          {settingsCollapsed ? (
-            <div className="flow-strip flow-strip-settings">
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={t('canvas.showSettings')}
-                title={t('canvas.showSettings')}
-                aria-expanded="false"
-                onClick={() => {
-                  changePanels({ settingsCollapsed: false });
-                }}
-              >
-                <ChevronLeft className="icon" aria-hidden="true" />
-              </button>
-            </div>
-          ) : (
-            <PanelResizer
-              value={settingsWidth}
-              {...AUTOMATION_PANEL_SIZES.settingsWidth}
-              initial={AUTOMATION_PANEL_SIZES.settingsWidth.default}
-              invert
-              label={t('canvas.resizeSettings')}
-              onResize={(size) => {
-                changePanels({ settingsWidth: size }, false);
-              }}
-              onCommit={(size) => {
-                changePanels({ settingsWidth: size });
-              }}
-            />
-          )}
+          <PanelResizer
+            value={settingsWidth}
+            {...AUTOMATION_PANEL_SIZES.settingsWidth}
+            initial={AUTOMATION_PANEL_SIZES.settingsWidth.default}
+            invert
+            label={t('canvas.resizeSettings')}
+            onResize={(size) => {
+              changePanels({ settingsWidth: size }, false);
+            }}
+            onCommit={(size) => {
+              changePanels({ settingsWidth: size });
+            }}
+            folded={settingsCollapsed}
+            onFold={(folded) => {
+              changePanels({ settingsCollapsed: folded });
+            }}
+            foldLabel={t('canvas.hideSettings')}
+            unfoldLabel={t('canvas.showSettings')}
+          />
           <aside
             className="flow-side flow-settings"
             aria-label={t('canvas.settings')}
             hidden={settingsCollapsed}
           >
-            <button
-              type="button"
-              className="icon-button panel-collapse"
-              aria-label={t('canvas.hideSettings')}
-              title={t('canvas.hideSettings')}
-              aria-expanded="true"
-              onClick={() => {
-                changePanels({ settingsCollapsed: true });
-              }}
-            >
-              <ChevronRight className="icon" aria-hidden="true" />
-            </button>
             {runOnView !== undefined ? (
               <RunDetails
                 block={selectedBlock}
@@ -1657,22 +1626,26 @@ function FlowEditor({
             )}
           </aside>
         </div>
-        {lowerCollapsed ? null : (
-          <PanelResizer
-            value={lowerHeight}
-            {...AUTOMATION_PANEL_SIZES.lowerHeight}
-            initial={AUTOMATION_PANEL_SIZES.lowerHeight.default}
-            orientation="horizontal"
-            invert
-            label={t('canvas.resizeLower')}
-            onResize={(size) => {
-              changePanels({ lowerHeight: size }, false);
-            }}
-            onCommit={(size) => {
-              changePanels({ lowerHeight: size });
-            }}
-          />
-        )}
+        <PanelResizer
+          value={lowerHeight}
+          {...AUTOMATION_PANEL_SIZES.lowerHeight}
+          initial={AUTOMATION_PANEL_SIZES.lowerHeight.default}
+          orientation="horizontal"
+          invert
+          label={t('canvas.resizeLower')}
+          onResize={(size) => {
+            changePanels({ lowerHeight: size }, false);
+          }}
+          onCommit={(size) => {
+            changePanels({ lowerHeight: size });
+          }}
+          folded={lowerCollapsed}
+          onFold={(folded) => {
+            changePanels({ lowerCollapsed: folded });
+          }}
+          foldLabel={t('canvas.hideLower')}
+          unfoldLabel={t('canvas.showLower')}
+        />
         <div
           className={`flow-lower${lowerCollapsed ? ' is-collapsed' : ''}`}
           style={lowerCollapsed ? undefined : { height: lowerHeight }}
@@ -1732,22 +1705,6 @@ function FlowEditor({
                 {t('canvas.data')}
               </button>
             )}
-            <button
-              type="button"
-              className="icon-button panel-collapse"
-              aria-label={t(lowerCollapsed ? 'canvas.showLower' : 'canvas.hideLower')}
-              title={t(lowerCollapsed ? 'canvas.showLower' : 'canvas.hideLower')}
-              aria-expanded={!lowerCollapsed}
-              onClick={() => {
-                changePanels({ lowerCollapsed: !lowerCollapsed });
-              }}
-            >
-              {lowerCollapsed ? (
-                <ChevronUp className="icon" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="icon" aria-hidden="true" />
-              )}
-            </button>
           </div>
           <div className="flow-lower-body" role="tabpanel" hidden={lowerCollapsed}>
             {lower === 'data' && runOnView !== undefined ? (

@@ -56,22 +56,6 @@
   min-height: 0;
 }
 
-/* What is left of a folded side panel: a button to open it again. */
-.flow-strip {
-  display: flex;
-  justify-content: center;
-  padding-top: var(--bildora-space-2);
-  background: var(--bildora-surface-panel);
-}
-
-.flow-strip-library {
-  border-right: 1px solid var(--bildora-border);
-}
-
-.flow-strip-settings {
-  border-left: 1px solid var(--bildora-border);
-}
-
 .flow-side-head {
   display: flex;
   align-items: flex-start;
@@ -83,13 +67,6 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-}
-
-/* The settings panel's fold button sits in its corner, and the content flows around it. */
-.flow-settings > .panel-collapse {
-  float: right;
-  margin: calc(-1 * var(--bildora-space-1)) calc(-1 * var(--bildora-space-1)) 0
-    var(--bildora-space-1);
 }
 
 .flow-side {
@@ -233,11 +210,6 @@
 
 .flow-lower.is-collapsed .flow-lower-tabs {
   border-bottom: none;
-}
-
-.flow-lower-tabs .panel-collapse {
-  align-self: center;
-  margin-left: auto;
 }
 
 .flow-lower-tabs button[aria-selected='true'] {
@@ -1086,16 +1058,6 @@
 
 .flow-settings {
   position: relative;
-}
-
-/* The fold button sits in the card's corner rather than pushing it down. */
-.flow-settings > .panel-collapse {
-  position: absolute;
-  top: var(--bildora-space-2);
-  right: var(--bildora-space-2);
-  z-index: 3;
-  float: none;
-  margin: 0;
 }
 
 .block-settings {

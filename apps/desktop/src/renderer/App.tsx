@@ -519,6 +519,12 @@ export function App() {
       return;
     }
     if (side !== 'left') return;
+    foldSidePanel(openCategory !== undefined);
+  }
+
+  /** Closes the side panel beside the rail, or opens the one that was open last. */
+  function foldSidePanel(folded: boolean): void {
+    if (folded === (openCategory === undefined)) return;
     const first = catalog.groups[0];
     pressCategory(
       openCategory ?? lastCategory ?? (first === undefined ? AUTOMATIONS_PANEL : groupKey(first)),
@@ -1523,19 +1529,21 @@ export function App() {
             )}
           </aside>
         )}
-        {panelGroup === undefined && !automationsPanelOpen ? null : (
-          <PanelResizer
-            value={panelWidth}
-            min={PANEL_WIDTH_MIN}
-            max={PANEL_WIDTH_MAX}
-            initial={PANEL_WIDTH_DEFAULT}
-            label={t('nav.resizePanel')}
-            onResize={setPanelWidth}
-            onCommit={(width) => {
-              saveWorkspace({ layout: { panelWidth: width } });
-            }}
-          />
-        )}
+        <PanelResizer
+          value={panelWidth}
+          min={PANEL_WIDTH_MIN}
+          max={PANEL_WIDTH_MAX}
+          initial={PANEL_WIDTH_DEFAULT}
+          label={t('nav.resizePanel')}
+          onResize={setPanelWidth}
+          onCommit={(width) => {
+            saveWorkspace({ layout: { panelWidth: width } });
+          }}
+          folded={panelGroup === undefined && !automationsPanelOpen}
+          onFold={foldSidePanel}
+          foldLabel={t('nav.hidePanel')}
+          unfoldLabel={t('nav.showPanel')}
+        />
 
         <main className="work-area">
           {tabViews.length === 0 ? null : (
