@@ -16,7 +16,7 @@ The field shows what the value resolves to as the flow stands, or says that it i
 ## Making a link without typing
 
 - Right-click a field and choose **Link to**. It lists the automation's inputs, the values of the loops around the block, the results of earlier blocks, those of automations that Run automation blocks call, and the settings of other blocks. Values that do not fit the field are shown, but cannot be chosen.
-- Drag the target beside a field onto a block, and choose one of that block's values.
+- Drag the target beside a field onto a block, and choose one of that block's values. On a field that already holds an expression, a value dropped after an operator, a `(` or a `,` is added there, and otherwise it takes the place of the last value, so `= "Total: " +` and a drop gives `= "Total: " + count.lines`. The value then only has to fit what is around it, so every value can be chosen. A loop's fields, such as a For's folder or a While's condition, have the same target.
 - **Unlink**, in the same menu, keeps the value the link resolved to as the field's own value.
 - **Go to**, in the same menu, selects the block a link follows.
 

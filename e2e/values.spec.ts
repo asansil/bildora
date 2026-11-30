@@ -239,6 +239,72 @@ test('a field links from its menu, and from a pick-whip dropped on a block', asy
   await expect(settings(window).getByLabel('Width', { exact: true })).toHaveValue('first.width');
 });
 
+/** Drags a pick-whip onto a block and chooses one of the values its menu offers. */
+async function whipOnto(window: Page, whip: Locator, target: string): Promise<Locator> {
+  const from = await whip.boundingBox();
+  const to = await block(window, target).boundingBox();
+  if (from === null || to === null) throw new Error('Nothing to drag');
+  await window.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await window.mouse.down();
+  await window.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await window.mouse.up();
+  return window.locator('.context-menu-root');
+}
+
+const LOOPED = `name: Looped
+blocks:
+  - { id: start, type: start }
+  - { id: first, type: run, tool: acme.writer, values: { file: 'C:\\out\\a.txt', into: 'C:\\out' } }
+  - { id: For1, type: for, items: { kind: folder, folder: '' } }
+  - { id: Step1, type: run, tool: acme.writer, loop: For1 }
+connections:
+  - { from: start, to: first }
+  - { from: first, to: For1 }
+  - { from: For1, output: body, to: Step1 }
+`;
+
+test('a pick-whip adds to an expression after an operator, or takes the place of its last value', async () => {
+  await writerTool();
+  await writeAutomation('pair', PAIR);
+  const window = await launchShell();
+  await openAutomation(window, 'Pair');
+
+  await choose(window, 'second');
+  await settings(window).getByLabel('Text', { exact: true }).fill('= "Count: " +');
+  const text = settings(window).getByLabel('Text', { exact: true });
+  const textWhip = valueField(window, 'text').getByRole('button', { name: /Drag onto a block/ });
+  // After an operator the value is added; a second pick takes the place of the last value.
+  await (
+    await whipOnto(window, textWhip, 'first')
+  )
+    .getByRole('menuitem', { name: /^Width/ })
+    .click();
+  await expect(text).toHaveValue('"Count: " + first.width');
+  await (
+    await whipOnto(window, textWhip, 'first')
+  )
+    .getByRole('menuitem', { name: /^Text/ })
+    .click();
+  await expect(text).toHaveValue('"Count: " + first.text');
+});
+
+test('the fields of a loop link with a pick-whip, offering what fits them', async () => {
+  await writerTool();
+  await writeAutomation('looped', LOOPED);
+  const window = await launchShell();
+  await openAutomation(window, 'Looped');
+  await window.locator('.react-flow__node[data-id="For1"] .loop-header').click();
+  await expect(settings(window)).toHaveAttribute('data-block-id', 'For1');
+  const folderWhip = settings(window).getByRole('button', {
+    name: 'Drag onto a block to link Folder',
+  });
+  const menu = await whipOnto(window, folderWhip, 'first');
+  // A loop's folder takes a folder, not a file.
+  await expect(menu.getByRole('menuitem', { name: /^File/ })).toBeDisabled();
+  await menu.getByRole('menuitem', { name: /^Into/ }).click();
+  await expect(settings(window).getByLabel('Folder', { exact: true })).toHaveValue('first.into');
+});
+
 test('a rule reads a value from its list or a pick-whip, and turns into an expression and back', async () => {
   await writerTool();
   await writeAutomation(

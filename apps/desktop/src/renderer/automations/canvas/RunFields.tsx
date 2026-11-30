@@ -20,6 +20,7 @@ import type { FormValue, FormValues } from '../../tools/parameter-form.js';
 import { without } from '../automation-draft.js';
 import { inputParameter } from '../RunInputsDialog.js';
 import { ExpressionField } from './ExpressionField.js';
+import { choicesForPick, withPicked } from './expression-picks.js';
 import { PanelSection } from './PanelSection.js';
 import { NumberField, Select } from './fields.js';
 import { linkMenuItems } from './value-menu.js';
@@ -146,8 +147,9 @@ export interface RunFieldsProps<Block extends ValuesBlock = ValuesBlock> {
 /**
  * A Run tool block, or a Run automation block, whose fields are the called automation's inputs.
  * Each value is the block's own, or worked out from others after `=`: typing `=`, the field's
- * menu, or dragging its pick-whip onto a block links it. Secrets have no field here: they only ever
- * come from a profile.
+ * menu, or dragging its pick-whip onto a block links it. Once linked, a pick adds its value after
+ * an operator, or else takes the place of the last value. Secrets have no field here: they only
+ * ever come from a profile.
  */
 export function RunFields<Block extends ValuesBlock>({
   block,
@@ -302,19 +304,28 @@ export function RunFields<Block extends ValuesBlock>({
     );
   }
 
-  /** What a parameter can link to, each marked by whether it fits. */
+  /**
+   * What a parameter can link to, each marked by whether it fits. A value going into a longer
+   * expression only has to fit what is around it, so then every value fits.
+   */
   function fittingChoices(parameter: ParameterView): readonly ValueChoice[] {
-    return choices.map((choice) => ({
-      ...choice,
-      fits: choiceFits(choice, parameter),
-    }));
+    return choicesForPick(
+      choices.map((choice) => ({ ...choice, fits: choiceFits(choice, parameter) })),
+      linked[parameter.name],
+    );
+  }
+
+  /** Links a picked value, or adds it to the expression the field already has. */
+  function pickInto(name: string, choice: ValueChoice): void {
+    const text = linked[name];
+    link(name, text === undefined ? choice.expression : withPicked(text, choice.expression));
   }
 
   function fieldMenu(parameter: ParameterView, x: number, y: number): void {
     const { name, label } = parameter;
     const expression = linked[name];
     const pick = (choice: ValueChoice): void => {
-      link(name, choice.expression);
+      pickInto(name, choice);
     };
     const source = expression === undefined ? undefined : sourceOf(expression);
     const items: MenuEntry[] = [
@@ -399,7 +410,7 @@ export function RunFields<Block extends ValuesBlock>({
             choices: fittingChoices(parameter),
             label: t('canvas.fieldMenu', { label: parameter.label }),
             pick: (choice) => {
-              link(parameter.name, choice.expression);
+              pickInto(parameter.name, choice);
             },
           });
         }}

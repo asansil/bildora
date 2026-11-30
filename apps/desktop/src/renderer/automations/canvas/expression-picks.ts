@@ -1,3 +1,5 @@
+import type { ValueChoice } from './values.js';
+
 /**
  * Where a value picked for an expression goes: after an operator, or a comma or bracket that
  * waits for a value, it is added; otherwise it replaces the last value, so a second pick corrects
@@ -41,4 +43,25 @@ export function withPicked(text: string, picked: string): string {
   }
   const last = LAST_VALUE.exec(kept);
   return last === null ? `${kept} ${picked}` : `${kept.slice(0, last.index)}${picked}`;
+}
+
+/** Stands for a picked value, to tell whether a pick takes the place of the whole expression. */
+const PICKED = '\u0000';
+
+/**
+ * Whether a value picked into `text` becomes the whole expression, so that it has to fit the field
+ * on its own. A value added after an operator, or in place of the last one of several, only has to
+ * fit what is around it.
+ */
+export function picksWhole(text: string): boolean {
+  return withPicked(text, PICKED) === PICKED;
+}
+
+/** `choices` as a pick into `text` offers them: as they fit the field, or all of them. */
+export function choicesForPick(
+  choices: readonly ValueChoice[],
+  text: string | undefined,
+): readonly ValueChoice[] {
+  if (text === undefined || picksWhole(text)) return choices;
+  return choices.map((choice) => (choice.fits ? choice : { ...choice, fits: true }));
 }

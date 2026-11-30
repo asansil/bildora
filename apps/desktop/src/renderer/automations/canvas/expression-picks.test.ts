@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { withPicked } from './expression-picks.js';
+import { choicesForPick, picksWhole, withPicked } from './expression-picks.js';
 
 describe('a value picked into an expression', () => {
   it.each([
@@ -16,5 +16,31 @@ describe('a value picked into an expression', () => {
     ['not', 'not a.b'],
   ])('%j becomes %j', (text, expected) => {
     expect(withPicked(text, 'a.b')).toBe(expected);
+  });
+});
+
+describe('whether a pick takes the whole expression', () => {
+  it.each([
+    ['', true],
+    ['x.y', true],
+    ['length(x.y)', true],
+    ['x.y + ', false],
+    ['x.y + z.w', false],
+    ['join(', false],
+  ])('%j: %j', (text, whole) => {
+    expect(picksWhole(text)).toBe(whole);
+  });
+
+  it('offers every value once the pick only has to fit what is around it', () => {
+    const choice = {
+      group: 'input',
+      label: 'L',
+      expression: 'inputs.l',
+      type: 'list',
+      fits: false,
+    } as const;
+    expect(choicesForPick([choice], undefined)[0]?.fits).toBe(false);
+    expect(choicesForPick([choice], 'x.y')[0]?.fits).toBe(false);
+    expect(choicesForPick([choice], 'length(')[0]?.fits).toBe(true);
   });
 });

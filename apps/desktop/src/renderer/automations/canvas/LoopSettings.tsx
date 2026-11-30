@@ -4,6 +4,7 @@ import {
   LOOP_PATTERN_MAX_LENGTH,
   LOOP_ROUNDS_MAX,
   WAIT_SECONDS_MAX,
+  fitsParameter,
   isExpressionValue,
   isLoopType,
   loopChain,
@@ -13,8 +14,10 @@ import { t } from '../../../shared/i18n/translate.js';
 import { without } from '../automation-draft.js';
 import { expressionSentence } from './block-text.js';
 import { ExpressionField } from './ExpressionField.js';
+import { choicesForPick, withPicked } from './expression-picks.js';
 import { NumberField, Select } from './fields.js';
 import { PanelSection } from './PanelSection.js';
+import { WithPickWhip } from './PickWhipButton.js';
 import { shownValue } from './values.js';
 import type { ValueChoice, ValueContext } from './values.js';
 
@@ -72,6 +75,29 @@ function itemsOfKind(kind: ForItems['kind'], current: ForItems): ForItems | unde
   }
 }
 
+/**
+ * What a field of a loop can pick: every value but the loop's own rounds, each marked by `fits`, or
+ * all of them once the pick goes into a longer expression.
+ */
+function pickable(
+  choices: readonly ValueChoice[],
+  loop: string,
+  fits: (choice: ValueChoice) => boolean,
+  text?: string,
+): readonly ValueChoice[] {
+  return choicesForPick(
+    choices
+      .filter((choice) => !(choice.group === 'loop' && choice.block === loop))
+      .map((choice) => ({ ...choice, fits: fits(choice) })),
+    text,
+  );
+}
+
+const fitsCount = (choice: ValueChoice): boolean => fitsParameter(choice.type, 'integer');
+const fitsList = (choice: ValueChoice): boolean => choice.type === 'list';
+const fitsFolder = (choice: ValueChoice): boolean =>
+  fitsParameter(choice.type, 'path') && (choice.pick ?? 'folder') === 'folder';
+
 /** A For: what it goes through, one round each, and what a failed round does. */
 export function ForSettings({
   block,
@@ -97,8 +123,17 @@ export function ForSettings({
   const [folderText, setFolderText] = useState(
     items.kind === 'folder' && typeof items.folder === 'string' ? items.folder : '',
   );
+  const timesLabel = t('canvas.loopTimes');
   const listLabel = t('canvas.loopItemsList');
   const folderLabel = t('canvas.loopItemsFolder');
+  /** The expressions the fields hold, which a pick adds to. */
+  const countText =
+    items.kind === 'count' && typeof items.count !== 'number' ? items.count.expression : undefined;
+  const listText = items.kind === 'list' ? items.list.expression : '';
+  const folderExpression =
+    items.kind === 'folder' && isExpressionValue(items.folder)
+      ? items.folder.expression
+      : undefined;
   return (
     <>
       <PanelSection id="loop.items" title={t('canvas.sectionItems')}>
@@ -117,112 +152,148 @@ export function ForSettings({
           }}
         />
         {kind === 'count' && items.kind === 'count' ? (
-          typeof items.count === 'number' ? (
-            <NumberField
-              label={t('canvas.loopTimes')}
-              value={items.count}
-              min={0}
-              max={LOOP_ROUNDS_MAX}
-              onChange={(count) => {
-                setItems({ kind: 'count', count });
-              }}
-            />
-          ) : (
-            <ExpressionField
-              label={t('canvas.loopTimes')}
-              text={items.count.expression}
-              shown={shownValue(context, items.count.expression)}
-              problem={problems.get(t('canvas.loopTimes'))}
-              choices={choices}
-              nameOf={nameOf}
-              onChange={(expression) => {
-                setItems({ kind: 'count', count: { expression } });
-              }}
-              onUnlink={() => {
-                setItems({ kind: 'count', count: 3 });
-              }}
-            />
-          )
-        ) : null}
-        {kind === 'list' ? (
-          <ExpressionField
-            label={listLabel}
-            text={items.kind === 'list' ? items.list.expression : ''}
-            shown={shownValue(context, items.kind === 'list' ? items.list.expression : '')}
-            problem={problems.get(listLabel)}
-            choices={choices}
+          <WithPickWhip
+            label={timesLabel}
+            choices={pickable(choices, block.id, fitsCount, countText)}
             nameOf={nameOf}
-            autoFocus={items.kind !== 'list'}
-            onChange={(expression) => {
-              if (expression.trim() === '') return;
-              setItems({ kind: 'list', list: { expression } });
+            onPick={(choice) => {
+              const expression =
+                countText === undefined
+                  ? choice.expression
+                  : withPicked(countText, choice.expression);
+              setItems({ kind: 'count', count: { expression } });
             }}
-            onUnlink={() => undefined}
-          />
-        ) : null}
-        {kind === 'folder' && items.kind === 'folder' ? (
-          <>
-            {isExpressionValue(items.folder) ? (
-              <ExpressionField
-                label={folderLabel}
-                text={items.folder.expression}
-                shown={shownValue(context, items.folder.expression)}
-                problem={problems.get(folderLabel)}
-                choices={choices}
-                nameOf={nameOf}
-                onChange={(expression) => {
-                  setItems({ ...items, folder: { expression } });
-                }}
-                onUnlink={() => {
-                  setFolderText('');
-                  setItems({ ...items, folder: '' });
+          >
+            {typeof items.count === 'number' ? (
+              <NumberField
+                label={timesLabel}
+                value={items.count}
+                min={0}
+                max={LOOP_ROUNDS_MAX}
+                onChange={(count) => {
+                  setItems({ kind: 'count', count });
                 }}
               />
             ) : (
-              <div className="field">
-                <label className="field-label" htmlFor={folderId}>
-                  {folderLabel}
-                </label>
-                <div className="field-row">
-                  <input
-                    id={folderId}
-                    value={folderText}
-                    aria-invalid={problems.has(folderLabel)}
-                    onChange={(event) => {
-                      const text = event.target.value;
-                      if (text.trimStart().startsWith('=')) {
-                        const expression = text.trimStart().slice(1).trimStart();
-                        setItems({ ...items, folder: { expression } });
-                        return;
-                      }
-                      setFolderText(text);
-                      setItems({ ...items, folder: text });
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={t('canvas.browseFolder')}
-                    title={t('canvas.browseFolder')}
-                    onClick={() => {
-                      void api
-                        .pickPath({ pick: 'folder' })
-                        .then((path) => {
-                          if (path === undefined) return;
-                          setFolderText(path);
-                          setItems({ ...items, folder: path });
-                        })
-                        .catch(onError);
-                    }}
-                  >
-                    <FolderOpen className="icon" aria-hidden="true" />
-                  </button>
-                </div>
-                {problems.has(folderLabel) ? (
-                  <p className="field-problem">{problems.get(folderLabel)}</p>
-                ) : null}
-              </div>
+              <ExpressionField
+                label={timesLabel}
+                text={items.count.expression}
+                shown={shownValue(context, items.count.expression)}
+                problem={problems.get(timesLabel)}
+                choices={choices}
+                nameOf={nameOf}
+                onChange={(expression) => {
+                  setItems({ kind: 'count', count: { expression } });
+                }}
+                onUnlink={() => {
+                  setItems({ kind: 'count', count: 3 });
+                }}
+              />
             )}
+          </WithPickWhip>
+        ) : null}
+        {kind === 'list' ? (
+          <WithPickWhip
+            label={listLabel}
+            choices={pickable(choices, block.id, fitsList, listText)}
+            nameOf={nameOf}
+            onPick={(choice) => {
+              const expression = withPicked(listText, choice.expression);
+              setItems({ kind: 'list', list: { expression } });
+            }}
+          >
+            <ExpressionField
+              label={listLabel}
+              text={listText}
+              shown={shownValue(context, listText)}
+              problem={problems.get(listLabel)}
+              choices={choices}
+              nameOf={nameOf}
+              autoFocus={items.kind !== 'list'}
+              onChange={(expression) => {
+                if (expression.trim() === '') return;
+                setItems({ kind: 'list', list: { expression } });
+              }}
+              onUnlink={() => undefined}
+            />
+          </WithPickWhip>
+        ) : null}
+        {kind === 'folder' && items.kind === 'folder' ? (
+          <>
+            <WithPickWhip
+              label={folderLabel}
+              choices={pickable(choices, block.id, fitsFolder, folderExpression)}
+              nameOf={nameOf}
+              onPick={(choice) => {
+                const expression =
+                  folderExpression === undefined
+                    ? choice.expression
+                    : withPicked(folderExpression, choice.expression);
+                setItems({ ...items, folder: { expression } });
+              }}
+            >
+              {isExpressionValue(items.folder) ? (
+                <ExpressionField
+                  label={folderLabel}
+                  text={items.folder.expression}
+                  shown={shownValue(context, items.folder.expression)}
+                  problem={problems.get(folderLabel)}
+                  choices={choices}
+                  nameOf={nameOf}
+                  onChange={(expression) => {
+                    setItems({ ...items, folder: { expression } });
+                  }}
+                  onUnlink={() => {
+                    setFolderText('');
+                    setItems({ ...items, folder: '' });
+                  }}
+                />
+              ) : (
+                <div className="field">
+                  <label className="field-label" htmlFor={folderId}>
+                    {folderLabel}
+                  </label>
+                  <div className="field-row">
+                    <input
+                      id={folderId}
+                      value={folderText}
+                      aria-invalid={problems.has(folderLabel)}
+                      onChange={(event) => {
+                        const text = event.target.value;
+                        if (text.trimStart().startsWith('=')) {
+                          const expression = text.trimStart().slice(1).trimStart();
+                          setItems({ ...items, folder: { expression } });
+                          return;
+                        }
+                        setFolderText(text);
+                        setItems({ ...items, folder: text });
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t('canvas.browseFolder')}
+                      title={t('canvas.browseFolder')}
+                      onClick={() => {
+                        void api
+                          .pickPath({ pick: 'folder' })
+                          .then((path) => {
+                            if (path === undefined) return;
+                            setFolderText(path);
+                            setItems({ ...items, folder: path });
+                          })
+                          .catch(onError);
+                      }}
+                    >
+                      <FolderOpen className="icon" aria-hidden="true" />
+                    </button>
+                  </div>
+                  {problems.has(folderLabel) ? (
+                    <p className="field-problem">{problems.get(folderLabel)}</p>
+                  ) : null}
+                </div>
+              )}
+            </WithPickWhip>
             <div className="field">
               <label className="field-label" htmlFor={patternId}>
                 {t('canvas.loopPattern')}
@@ -321,18 +392,28 @@ function WhileCondition({
     set(withPiece(text, expression));
   };
   const problem = problems.get(block.id);
+  const label = t('canvas.whileCondition');
   return (
     <>
-      <ExpressionField
-        label={t('canvas.whileCondition')}
-        text={text}
-        shown={{ kind: 'unknown' }}
-        problem={problem}
+      <WithPickWhip
+        label={label}
         choices={offered}
         nameOf={nameOf}
-        onChange={set}
-        onUnlink={() => undefined}
-      />
+        onPick={(choice) => {
+          set(withPicked(text, choice.expression));
+        }}
+      >
+        <ExpressionField
+          label={label}
+          text={text}
+          shown={{ kind: 'unknown' }}
+          problem={problem}
+          choices={offered}
+          nameOf={nameOf}
+          onChange={set}
+          onUnlink={() => undefined}
+        />
+      </WithPickWhip>
       {problem === undefined && text.trim() !== '' ? (
         <p className="while-readback" data-testid="while-readback">
           {t('canvas.whileReadBack', { sentence: expressionSentence(text, nameOf, true) })}
