@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { AutomationRule, ValueType } from '@bildora/protocol';
-import { ruleAsExpression, ruleFromExpression } from './rule-expressions.js';
+import {
+  conditionAsExpression,
+  conditionFromExpression,
+  ruleAsExpression,
+  ruleFromExpression,
+} from './rule-expressions.js';
 
 const TYPES: Readonly<Record<string, ValueType>> = {
   'steps.Scan.outputs.errors': 'integer',
@@ -170,5 +175,50 @@ describe('rules written as expressions', () => {
       operator: 'equals',
       value: true,
     });
+  });
+});
+
+describe('a While condition as rules', () => {
+  it('splits a chain of and or or into rules, and joins them back', () => {
+    const text = 'steps.Scan.result == "failed" or steps.Scan.outputs.errors > 2';
+    const condition = conditionFromExpression(text, typeOf);
+    expect(condition).toEqual({
+      match: 'any',
+      rules: [
+        { block: 'Scan', field: 'result', operator: 'is', value: 'failed' },
+        {
+          field: 'value',
+          read: { expression: 'steps.Scan.outputs.errors' },
+          operator: 'greater-than',
+          value: 2,
+        },
+      ],
+    });
+    expect(conditionAsExpression(condition)).toBe(text);
+  });
+
+  it('keeps a part with no shape of a rule as an expression, in brackets when it joins others', () => {
+    const condition = conditionFromExpression(
+      'inputs.strict == true and (inputs.tag == "a" or upper(inputs.tag) == "B")',
+      typeOf,
+    );
+    expect(condition.match).toBe('all');
+    expect(condition.rules[1]).toEqual({
+      field: 'expression',
+      read: { expression: 'inputs.tag == "a" or upper(inputs.tag) == "B"' },
+    });
+    expect(conditionAsExpression(condition)).toBe(
+      'inputs.strict == true and (inputs.tag == "a" or upper(inputs.tag) == "B")',
+    );
+  });
+
+  it('keeps text that does not parse as one expression rule', () => {
+    expect(conditionFromExpression('inputs.tag ==', typeOf)).toEqual({
+      match: 'all',
+      rules: [{ field: 'expression', read: { expression: 'inputs.tag ==' } }],
+    });
+    expect(conditionAsExpression(conditionFromExpression('not exists(inputs.log)', typeOf))).toBe(
+      'not exists(inputs.log)',
+    );
   });
 });

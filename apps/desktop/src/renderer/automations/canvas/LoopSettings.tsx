@@ -9,16 +9,25 @@ import {
   isLoopType,
   loopChain,
 } from '@bildora/protocol';
-import type { ForBlock, ForItems, LoopBlock, WhileBlock } from '@bildora/protocol';
+import type {
+  AutomationCondition,
+  ForBlock,
+  ForItems,
+  LoopBlock,
+  ValueType,
+  WhileBlock,
+} from '@bildora/protocol';
 import { t } from '../../../shared/i18n/translate.js';
 import { without } from '../automation-draft.js';
 import { expressionSentence } from './block-text.js';
+import { ConditionEditor } from './ConditionEditor.js';
 import { ExpressionField } from './ExpressionField.js';
 import { choicesForPick, withPicked } from './expression-picks.js';
 import { NumberField, Select } from './fields.js';
 import { PanelSection } from './PanelSection.js';
 import { WithPickWhip } from './PickWhipButton.js';
-import { shownValue } from './values.js';
+import { conditionAsExpression, conditionFromExpression } from './rule-expressions.js';
+import { expressionType, ruleChoices, shownValue } from './values.js';
 import type { ValueChoice, ValueContext } from './values.js';
 
 const api = window.bildora;
@@ -330,130 +339,80 @@ export function ForSettings({
   );
 }
 
-/** Where a piece goes in a condition: alone, or joined to what is there with `and`. */
-function withPiece(text: string, piece: string): string {
-  const base = text.trimEnd();
-  if (base === '') return piece;
-  return /(\band|\bor|\bnot|\()$/.test(base) ? `${base} ${piece}` : `${base} and ${piece}`;
-}
-
 /**
- * The yes/no expression a While checks before each round, with what it reads back as and quick
- * pieces to add. Its suggestions offer values from before the loop, what the last round left, which
- * is empty on the first check, and the rounds done.
+ * The yes/no condition a While checks before each round, as rules like an If's, with what it reads
+ * back as. The file keeps one expression: the rules joined by `and` or `or`, and a rule's menu
+ * writes it as an expression for anything rules cannot say. A rule reads values from before the
+ * loop, what the last round left, which is empty on the first check, and the rounds done.
  */
 function WhileCondition({
   block,
-  choices,
   context,
   problems,
   nameOf,
   onChange,
-}: Omit<LoopFieldsProps<WhileBlock>, 'sources' | 'onError'>) {
-  const [text, setText] = useState(block.condition.expression);
-  const set = (next: string): void => {
-    setText(next);
-    // A condition cannot be empty; the last one written stays until a new one is.
-    if (next.trim() !== '') onChange({ ...block, condition: { expression: next } });
-  };
-  const body = context.blocks.filter(({ id }) => loopChain(context.blocks, id).includes(block.id));
-  const inBody = new Set(body.map(({ id }) => id));
-  const results = body
-    .filter(({ type }) => !isLoopType(type))
+}: Omit<LoopFieldsProps<WhileBlock>, 'sources' | 'onError' | 'choices'>) {
+  const own = (choice: ValueChoice): boolean =>
+    choice.group === 'loop' && choice.block === block.id;
+  const before = ruleChoices(context, block.id);
+  const lastRound = context.blocks
+    .filter(({ id, type }) => !isLoopType(type) && loopChain(context.blocks, id).includes(block.id))
     .map((inner): ValueChoice => ({
       group: 'result',
       block: inner.id,
-      label: t('canvas.whileResult'),
+      label: t('canvas.choiceResult'),
       expression: `steps.${inner.id}.result`,
       type: 'text',
+      reads: 'result',
       fits: true,
     }));
-  const own = (choice: ValueChoice): boolean =>
-    choice.group === 'loop' && choice.block === block.id;
-  const lastRound = [
-    ...results,
-    ...choices.filter(
-      (choice) =>
-        choice.group === 'result' && choice.block !== undefined && inBody.has(choice.block),
-    ),
+  const offered = [
+    ...before.filter(({ reads }) => reads !== undefined),
+    ...lastRound,
+    ...before
+      .filter((choice) => choice.reads === undefined)
+      .flatMap((choice) => {
+        if (!own(choice)) return [choice];
+        return choice.expression === 'loop.index'
+          ? [{ ...choice, label: t('canvas.says.rounds') }]
+          : [];
+      }),
   ];
-  const rounds = choices
-    .filter((choice) => own(choice) && choice.expression === 'loop.index')
-    .map((choice) => ({ ...choice, label: t('canvas.says.rounds') }));
-  const before = choices.filter(
-    (choice) =>
-      !own(choice) &&
-      choice.group !== 'setting' &&
-      !(choice.block !== undefined && inBody.has(choice.block)),
-  );
-  const offered = [...before, ...lastRound, ...rounds];
-  const firstResult = results[0]?.expression;
-  const pick = (expression: string): void => {
-    set(withPiece(text, expression));
-  };
+  const typeOf = (expression: string): ValueType | undefined =>
+    offered.find((choice) => choice.expression === expression)?.type ??
+    expressionType(context, expression, block.id);
+
+  const { expression } = block.condition;
+  /** The rules as edited, kept while the file holds what they last wrote. */
+  const [held, setHeld] = useState<{ expression: string; condition: AutomationCondition }>();
+  const condition =
+    held?.expression === expression ? held.condition : conditionFromExpression(expression, typeOf);
   const problem = problems.get(block.id);
-  const label = t('canvas.whileCondition');
   return (
     <>
-      <WithPickWhip
-        label={label}
+      <ConditionEditor
+        condition={condition}
+        blockId={block.id}
         choices={offered}
+        context={context}
         nameOf={nameOf}
-        onPick={(choice) => {
-          set(withPicked(text, choice.expression));
+        matchLabel={t('canvas.whileMatch')}
+        onChange={(next) => {
+          const written = conditionAsExpression(next);
+          setHeld({ expression: written, condition: next });
+          // A condition cannot be empty; the last one written stays until a new one is.
+          if (written.trim() !== '') onChange({ ...block, condition: { expression: written } });
         }}
-      >
-        <ExpressionField
-          label={label}
-          text={text}
-          shown={{ kind: 'unknown' }}
-          problem={problem}
-          choices={offered}
-          nameOf={nameOf}
-          onChange={set}
-          onUnlink={() => undefined}
-        />
-      </WithPickWhip>
-      {problem === undefined && text.trim() !== '' ? (
+      />
+      {problem === undefined ? (
         <p className="while-readback" data-testid="while-readback">
-          {t('canvas.whileReadBack', { sentence: expressionSentence(text, nameOf, true) })}
+          {t('canvas.whileReadBack', { sentence: expressionSentence(expression, nameOf, true) })}
         </p>
-      ) : null}
-      <div className="while-inserts" role="group" aria-label={t('canvas.whileInserts')}>
-        <button
-          type="button"
-          disabled={firstResult === undefined}
-          onClick={() => {
-            if (firstResult !== undefined) pick(`${firstResult} == "failed"`);
-          }}
-        >
-          {t('canvas.whileInsertFailed')}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            pick('exists("")');
-          }}
-        >
-          {t('canvas.whileInsertExists')}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            pick('loop.index < 5');
-          }}
-        >
-          {t('canvas.whileInsertRounds')}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            set(`${text.trimEnd()} and `);
-          }}
-        >
-          {t('canvas.whileInsertAnd')}
-        </button>
-      </div>
+      ) : (
+        <p className="field-problem" data-testid="while-problem">
+          {problem}
+        </p>
+      )}
     </>
   );
 }
@@ -461,7 +420,6 @@ function WhileCondition({
 /** A While: its condition, checked before each round, its maximum and its wait. */
 export function WhileSettings({
   block,
-  choices,
   context,
   problems,
   nameOf,
@@ -472,7 +430,6 @@ export function WhileSettings({
       <PanelSection id="loop.condition" title={t('canvas.sectionWhile')}>
         <WhileCondition
           block={block}
-          choices={choices}
           context={context}
           problems={problems}
           nameOf={nameOf}

@@ -1,9 +1,11 @@
 /**
  * A rule of an If or a Switch written whole as an expression, and back. Each kind of rule has an
  * expression that holds exactly when the rule does, so a rule always turns into one; an expression
- * turns back into a rule only when it has the shape of one.
+ * turns back into a rule only when it has the shape of one. A While keeps one expression, which
+ * its editor shows as rules joined by `and` or `or`.
  */
 import {
+  CONDITION_RULES_MAX,
   EXIT_CODE_OPERATORS,
   ExpressionError,
   isExpressionValue,
@@ -12,6 +14,7 @@ import {
   targetOf,
 } from '@bildora/protocol';
 import type {
+  AutomationCondition,
   AutomationRule,
   BlockValue,
   ExpressionNode,
@@ -286,4 +289,54 @@ export function ruleFromExpression(
     if (symbol === '>' || symbol === '!=') return onValue(read, 'is-not-empty');
   }
   return onValue(source(left), operator, compared(right));
+}
+
+/** The parts of a chain of one operator, `a and b and c`, in order. */
+function chained(node: ExpressionNode, operator: 'and' | 'or'): readonly ExpressionNode[] {
+  if (node.kind !== 'binary' || node.operator !== operator) return [node];
+  return [...chained(node.left, operator), ...chained(node.right, operator)];
+}
+
+/**
+ * A While's condition as the rules an editor shows: the parts of a chain of `and` or `or`, each a
+ * rule when it has the shape of one and an expression rule otherwise. Text that does not parse is
+ * one expression rule, as typed.
+ */
+export function conditionFromExpression(
+  text: string,
+  typeOf: (expression: string) => ValueType | undefined,
+): AutomationCondition {
+  const whole = (expression: string): AutomationCondition => ({
+    match: 'all',
+    rules: [{ field: 'expression', read: { expression } }],
+  });
+  const tree = parseCached(text);
+  if (tree instanceof ExpressionError) return whole(text);
+  const match = tree.kind === 'binary' && tree.operator === 'or' ? 'any' : 'all';
+  const parts = chained(tree, match === 'any' ? 'or' : 'and');
+  if (parts.length > CONDITION_RULES_MAX) return whole(text);
+  return {
+    match,
+    rules: parts.map((part) => {
+      const expression = unwrapped(text.slice(part.span.start, part.span.end));
+      return (
+        ruleFromExpression(expression, typeOf) ?? { field: 'expression', read: { expression } }
+      );
+    }),
+  };
+}
+
+/** One expression that holds exactly when `condition` does, as a While keeps it. */
+export function conditionAsExpression(condition: AutomationCondition): string {
+  const parts = condition.rules.map(ruleAsExpression);
+  if (parts.length === 1) return parts[0] ?? '';
+  return parts
+    .map((part) => {
+      const tree = parseCached(part);
+      const joined =
+        tree instanceof ExpressionError ||
+        (tree.kind === 'binary' && (tree.operator === 'and' || tree.operator === 'or'));
+      return joined ? `(${part})` : part;
+    })
+    .join(condition.match === 'any' ? ' or ' : ' and ');
 }

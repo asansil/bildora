@@ -497,12 +497,15 @@ export interface ConditionEditorProps {
   readonly choices: readonly ValueChoice[];
   readonly context: ValueContext;
   readonly nameOf: (id: string) => string;
+  /** What choosing all or any rules is called, which says what the condition decides. */
+  readonly matchLabel?: string;
   readonly onChange: (condition: AutomationCondition) => void;
 }
 
 /**
- * One group of fields per rule: the value it reads, how it compares and with what. A rule's menu writes it as one expression, and turns an expression back
- * into fields when it has the shape of a rule.
+ * One group of fields per rule: the value it reads, how it compares and with what. A rule's menu
+ * writes it as one expression, and turns an expression back into fields when it has the shape of a
+ * rule.
  */
 export function ConditionEditor({
   condition,
@@ -510,6 +513,7 @@ export function ConditionEditor({
   choices,
   context,
   nameOf,
+  matchLabel = t('canvas.match'),
   onChange,
 }: ConditionEditorProps) {
   const [menu, setMenu] = useState<PointMenu | undefined>();
@@ -583,7 +587,7 @@ export function ConditionEditor({
     <div className="condition">
       {condition.rules.length > 1 ? (
         <Select
-          label={t('canvas.match')}
+          label={matchLabel}
           value={condition.match}
           options={[
             { value: 'all', label: t('canvas.matchAll') },

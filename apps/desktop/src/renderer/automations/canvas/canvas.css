@@ -1508,22 +1508,9 @@
   white-space: nowrap;
 }
 
-/* A While's condition: what it reads back as, quick pieces, and what it can read. */
+/* What a While's condition reads back as, under its rules. */
 .while-readback {
   margin: 0;
-  color: var(--bildora-text-muted);
-  font-size: var(--bildora-text-sm);
-}
-
-.while-inserts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--bildora-space-1);
-}
-
-.while-inserts button {
-  padding: 1px var(--bildora-space-2);
-  border-style: dashed;
   color: var(--bildora-text-muted);
   font-size: var(--bildora-text-sm);
 }
