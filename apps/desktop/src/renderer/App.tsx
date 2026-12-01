@@ -210,6 +210,8 @@ export function App() {
     | undefined
   >(undefined);
   const [banner, setBanner] = useState<string | undefined>(undefined);
+  /** The tool whose form the editor just saved, and what its tab says about it until it runs. */
+  const [savedForm, setSavedForm] = useState<{ readonly toolId: string; readonly text: string }>();
   const [dropping, setDropping] = useState(false);
   /** Grows with each switch, so that an answer about the previous Workspace can be told apart. */
   const generation = useRef(0);
@@ -378,6 +380,30 @@ export function App() {
   /** Opens the form editor of a tool, beside its tab, as Create form… does everywhere. */
   function openFormEditor(id: string): void {
     changeTabs((state) => openForm(state, id));
+  }
+
+  /**
+   * After the editor wrote the form and registered the tool from it: the editor closes, and the
+   * tool's tab opens with the form it now has and a note of where it was saved.
+   */
+  function formSaved(tool: ToolView, path: string): void {
+    const formKey = tabKey({ kind: 'form', id: tool.id });
+    markUnsaved(formKey, false);
+    reload()
+      .then((list) => {
+        const saved = list.groups.flatMap((group) => group.tools).find(({ id }) => id === tool.id);
+        const name = saved?.name ?? tool.name;
+        setSavedForm({
+          toolId: tool.id,
+          text: t(tool.level === 0 ? 'formEditor.savedNew' : 'formEditor.savedChanged', {
+            path,
+            name,
+          }),
+        });
+        changeTabs((state) => close(state, formKey));
+        showTool(tool.id, true, list);
+      })
+      .catch(report);
   }
 
   function automationRunOf(id: string | undefined): AutomationRunStateView | undefined {
@@ -744,6 +770,7 @@ export function App() {
 
   function launch(target: ToolView, request?: RunRequest): void {
     pinTab(tabKey({ kind: 'tool', id: target.id }));
+    if (savedForm?.toolId === target.id) setSavedForm(undefined);
     void api.startRun(target.id, request).catch(report);
   }
 
@@ -1394,6 +1421,9 @@ export function App() {
           onDirty={(dirty) => {
             markUnsaved(tab.key, dirty);
           }}
+          onSaved={(path) => {
+            formSaved(tool, path);
+          }}
           onError={report}
         />
       );
@@ -1445,6 +1475,7 @@ export function App() {
         onDirty={(dirty) => {
           markUnsaved(tab.key, dirty);
         }}
+        {...(savedForm?.toolId === tool.id ? { notice: savedForm.text } : {})}
         onAnswerWithScriptChange={(answer) => {
           const others = scriptAnswers.filter((id) => id !== tool.id);
           saveWorkspace({ layout: { scriptAnswers: answer ? [...others, tool.id] : others } });

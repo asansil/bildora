@@ -10,6 +10,10 @@ import {
   listProfiles,
   listVisibleTools,
   locateProgram,
+  manifestBesideProgram,
+  manifestFileBeside,
+  openManifestFile,
+  readFormFile,
   moveCategory,
   moveTool,
   orderGroups,
@@ -19,6 +23,7 @@ import {
   removeCategoryLogo,
   removeProfile,
   removeTool,
+  saveManifestFile,
   saveProfile,
   setCategoryLogo,
   toolKey,
@@ -37,6 +42,11 @@ import type {
 } from '@bildora/core';
 import type {
   DetectionView,
+  FormOpenFileInput,
+  FormOpenFileView,
+  FormOpenView,
+  FormSaveInput,
+  FormSaveView,
   OutputView,
   ProfileView,
   RegisterTools,
@@ -128,6 +138,10 @@ async function viewOfGroup(
     ...(logo === undefined ? {} : { logo }),
     tools: views,
   };
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** What the shell can do with installed tools. Rules stay in core; this only shapes the results. */
@@ -278,6 +292,72 @@ export class ToolService {
 
   async remove(tool: RegisteredTool): Promise<void> {
     await removeTool(this.registry, tool.manifest.id, this.secrets, tool.scope);
+  }
+
+  /**
+   * What the form editor starts from: the `tool.yaml` beside the program when it is this tool's,
+   * with the program as Bildora knows it, or else the manifest Bildora stored.
+   */
+  async openForm(id: string): Promise<FormOpenView> {
+    const tool = await this.get(id);
+    const { program } = tool.manifest.run;
+    const path = manifestFileBeside(program, await this.pathVariables());
+    const opened = path === undefined ? undefined : await openManifestFile(path, { id, program });
+    if (opened === undefined) return { manifest: tool.manifest };
+    const manifest = { ...opened.manifest, run: { ...opened.manifest.run, program } };
+    return { manifest, opened: { path: opened.path, text: opened.text } };
+  }
+
+  /** Writes a form's `tool.yaml` beside its program. A file the editor did not open is kept. */
+  /**
+   * Writes a form's `tool.yaml` beside its program and registers the tool from it as level 1, in
+   * the scope it has. A file the editor did not open is kept unless `replace` says otherwise.
+   */
+  async saveForm({ toolId, manifest, opened, replace }: FormSaveInput): Promise<FormSaveView> {
+    const tool = await this.get(toolId);
+    // Profiles, secrets and automation blocks find the tool by its id, so a form never changes it.
+    if (manifest['id'] !== toolId) {
+      throw new Error(`The form of tool "${toolId}" must keep its id`);
+    }
+    const path = await this.formFile(manifest);
+    if (path === undefined) return { status: 'no-folder' };
+    const result = await saveManifestFile(path, manifestBesideProgram(manifest), {
+      ...(opened === undefined ? {} : { opened }),
+      replace: replace === true,
+    });
+    if (!result.saved) return { status: 'exists', path };
+    const { failures } = await importManifests(this.registry, [path], tool.scope);
+    const [failure] = failures;
+    if (failure !== undefined) throw new Error(failure.message);
+    return { status: 'saved', path, text: result.text };
+  }
+
+  /**
+   * Opens the `tool.yaml` beside a form's program in the editor, in place of its draft, when that
+   * file is this tool's form; otherwise says why not.
+   */
+  async openFormFile({ toolId, manifest }: FormOpenFileInput): Promise<FormOpenFileView> {
+    const path = await this.formFile(manifest);
+    const run = manifest['run'];
+    const program = isRecord(run) && typeof run['program'] === 'string' ? run['program'] : '';
+    if (path === undefined) return { status: 'refused', refused: 'missing' };
+    const read = await readFormFile(path, { id: toolId, program });
+    if ('refused' in read) return { status: 'refused', ...read };
+    return {
+      status: 'opened',
+      // The program as the draft names it, since the file names it by its file name alone.
+      manifest: { ...read.manifest, run: { ...read.manifest.run, program } },
+      opened: { path: read.path, text: read.text },
+    };
+  }
+
+  /** Where a draft's `tool.yaml` goes: its program's folder, if Bildora can tell which. */
+  private async formFile(manifest: Readonly<Record<string, unknown>>): Promise<string | undefined> {
+    const run = manifest['run'];
+    const program = isRecord(run) ? run['program'] : undefined;
+    return typeof program === 'string'
+      ? manifestFileBeside(program, await this.pathVariables())
+      : undefined;
   }
 
   /** Where the tool's program is on this machine, if it can be found. Nothing is run. */

@@ -38,6 +38,8 @@ import {
   historyListSchema,
   formPreviewSchema,
   formProblemsSchema,
+  formOpenFileSchema,
+  formSaveSchema,
   importManifestsSchema,
   noInputSchema,
   pathVariableNameSchema,
@@ -252,7 +254,9 @@ export function registerIpc(context: IpcContext): void {
     await tools.remove(tool);
     runs.forget(key);
   });
-  handle(CHANNELS.toolsManifest, toolIdSchema, async ({ id }) => (await tools.get(id)).manifest);
+  handle(CHANNELS.toolsFormOpen, toolIdSchema, ({ id }) => tools.openForm(id));
+  handle(CHANNELS.toolsFormSave, formSaveSchema, (input) => tools.saveForm(input));
+  handle(CHANNELS.toolsFormOpenFile, formOpenFileSchema, (input) => tools.openFormFile(input));
   handle(CHANNELS.toolsFormPreview, formPreviewSchema, ({ manifest, form }): FormPreviewView => {
     // As the file beside the program will say, and as a run from that file starts.
     const beside = manifestBesideProgram(manifest);

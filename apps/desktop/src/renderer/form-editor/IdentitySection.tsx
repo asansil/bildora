@@ -176,11 +176,8 @@ export function IdentitySection({
               {...described('id')}
               className="mono"
               value={draft.id}
-              maxLength={128}
-              spellCheck={false}
-              onChange={(event) => {
-                onChange({ ...draft, id: event.target.value });
-              }}
+              // Profiles, secrets and automation blocks find the tool by it, so it stays.
+              readOnly
             />,
             t('formEditor.idHint'),
           )}

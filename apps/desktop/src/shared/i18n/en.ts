@@ -173,7 +173,7 @@ export const en = {
   'formEditor.more': 'More: id, version and programs it leaves running',
   'formEditor.id': 'Id',
   'formEditor.idHint':
-    'Names the tool’s folder, and automations find the tool by it, so it rarely changes.',
+    'Set when the tool was added. Its profiles and the automations that use it find it by this, so it does not change.',
   'formEditor.version': 'Version',
   'formEditor.versionHint': 'Three numbers, such as 1.0.0.',
   'formEditor.leftover': 'When it ends',
@@ -354,6 +354,23 @@ export const en = {
   'formEditor.chipNoPathVariable': 'This computer has no path variable named "{name}"',
   'formEditor.chipNothing': 'Nothing here is named "{name}". Esc keeps the brace.',
   'formEditor.save': 'Save',
+  'formEditor.saving': 'Saving…',
+  'formEditor.savedNew': 'Saved {path}. {name} now has a form.',
+  'formEditor.savedChanged': 'Saved {path}. The form of {name} is updated.',
+  'formEditor.replaceTitle': 'Replace the existing tool.yaml?',
+  'formEditor.replaceBody': '{path} is already there, and it is not the file this editor opened.',
+  'formEditor.replaceHint':
+    'Replacing keeps nothing from it. Open that file instead to change it here and keep its comments, leaving out the changes made so far.',
+  'formEditor.openThatFile': 'Open that file',
+  'formEditor.replace': 'Replace',
+  'formEditor.openMissing': '{path} is not there any more. Save again to write it.',
+  'formEditor.openUnreadable': '{path} cannot be opened as a form: {detail}',
+  'formEditor.openLevel0': '{path} describes a tool without a form, so there is nothing to open.',
+  'formEditor.openOtherTool': '{path} is the form of another tool, {id}, so it was not opened.',
+  'formEditor.openOtherProgram':
+    '{path} is the form of {program}, another program in that folder, so it was not opened.',
+  'formEditor.saveNoFolder':
+    'Bildora cannot tell which folder the program is in. Give the program as a full path, or set the path variable it starts with in Settings.',
   'formEditor.problems': {
     one: '{count} problem to fix before saving',
     other: '{count} problems to fix before saving',

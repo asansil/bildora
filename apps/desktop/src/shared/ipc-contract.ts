@@ -9,6 +9,7 @@ import {
   PATH_PICKS,
 } from '@bildora/protocol';
 import type {
+  ToolManifest,
   AutomationBlock,
   AutomationConnection,
   AutomationGroup,
@@ -117,6 +118,63 @@ export const formPreviewSchema = z.strictObject({
 export const formProblemsSchema = z.strictObject({
   manifest: z.record(z.string(), z.unknown()),
 });
+
+/** The `tool.yaml` a form editor opened, as it read it, so that saving keeps its comments. */
+const openedFormSchema = z.strictObject({
+  path: z.string().min(1).max(PREVIEW_TEXT_MAX),
+  text: z.string().max(1024 * 1024),
+});
+export type OpenedFormView = z.infer<typeof openedFormSchema>;
+
+/** What a form editor starts from. */
+export interface FormOpenView {
+  readonly manifest: ToolManifest;
+  /** The file beside the program, when the editor opened it rather than Bildora's copy. */
+  readonly opened?: OpenedFormView;
+}
+
+/** A form editor's draft to save beside its program, and the file it opened, if any. */
+export const formSaveSchema = z.strictObject({
+  toolId: z.string().min(1).max(128),
+  manifest: z.record(z.string(), z.unknown()),
+  opened: openedFormSchema.optional(),
+  /** Writes over a `tool.yaml` the editor did not open, once the person said Replace. */
+  replace: z.boolean().optional(),
+});
+export type FormSaveInput = z.infer<typeof formSaveSchema>;
+
+/**
+ * What saving did: wrote the file, found one there the editor did not open, or found no folder
+ * to put it in, because the program is a plain name or names a path variable with no value.
+ */
+export type FormSaveView =
+  | { readonly status: 'saved'; readonly path: string; readonly text: string }
+  | { readonly status: 'exists'; readonly path: string }
+  | { readonly status: 'no-folder' };
+
+/** A form editor asking to open the `tool.yaml` beside its draft's program instead. */
+export const formOpenFileSchema = z.strictObject({
+  toolId: z.string().min(1).max(128),
+  manifest: z.record(z.string(), z.unknown()),
+});
+export type FormOpenFileInput = z.infer<typeof formOpenFileSchema>;
+
+/**
+ * That file as the editor's new start, or why it is not this tool's form: gone, not a valid
+ * manifest (`detail` says why), a level 0 one, another tool's (`detail` is its id) or another
+ * program's (`detail` is its file name).
+ */
+export type FormOpenFileView =
+  | {
+      readonly status: 'opened';
+      readonly manifest: ToolManifest;
+      readonly opened: OpenedFormView;
+    }
+  | {
+      readonly status: 'refused';
+      readonly refused: 'missing' | 'unreadable' | 'level-0' | 'other-tool' | 'other-program';
+      readonly detail?: string;
+    };
 
 /** Something wrong in a form editor's draft, where it is and what it names. */
 export interface FormProblemView {

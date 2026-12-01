@@ -12,6 +12,19 @@ export function getCoreInfo(): CoreInfo {
 
 export { parseManifest, serializeManifest } from './manifest/parse-manifest.js';
 export { manifestBesideProgram, manifestText } from './manifest/write-manifest.js';
+export {
+  editedManifestText,
+  manifestFileBeside,
+  openManifestFile,
+  readFormFile,
+  saveManifestFile,
+} from './manifest/manifest-file.js';
+export type {
+  ManifestFileRefusal,
+  ManifestSave,
+  ManifestSaveOptions,
+  OpenedManifestFile,
+} from './manifest/manifest-file.js';
 export { DefinitionError } from './storage/definition-error.js';
 export type { DefinitionIssue } from './storage/definition-error.js';
 export { GLOBAL_SCOPE, openDataDirectory, resolveDataDir } from './storage/data-directory.js';

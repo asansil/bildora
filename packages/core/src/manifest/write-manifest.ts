@@ -119,6 +119,11 @@ function tidyOutput(output: unknown): unknown {
  * same manifest.
  */
 export function manifestText(manifest: Readonly<Mapping>): string {
+  return stringify(tidyManifest(manifest), { lineWidth: 0 });
+}
+
+/** The manifest as `manifestText` writes it, as data: keys in order and defaults left out. */
+export function tidyManifest(manifest: Readonly<Mapping>): Mapping {
   const top = tidy(manifest, TOP_KEYS, TOP_DEFAULTS) as Mapping;
   const next: Mapping = { ...top };
   if (Object.hasOwn(next, 'run')) {
@@ -133,7 +138,7 @@ export function manifestText(manifest: Readonly<Mapping>): string {
   if (Object.hasOwn(next, 'stdin')) {
     next['stdin'] = tidyList(next['stdin'], (answer) => tidy(answer, ANSWER_KEYS, {}));
   }
-  return stringify(next, { lineWidth: 0 });
+  return next;
 }
 
 /**

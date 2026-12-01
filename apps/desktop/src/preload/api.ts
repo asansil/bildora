@@ -1,4 +1,3 @@
-import type { ToolManifest } from '@bildora/protocol';
 import type {
   AutomationDraft,
   AutomationListView,
@@ -14,7 +13,12 @@ import type {
   PathRequest,
   SampleFormat,
   FormPreviewView,
+  FormOpenFileInput,
+  FormOpenFileView,
+  FormOpenView,
   FormProblemView,
+  FormSaveInput,
+  FormSaveView,
   SampleView,
   HistoryAutomationRunView,
   HistoryEntryView,
@@ -61,8 +65,12 @@ export interface ShellApi {
   setToolScope(id: string, scope: ToolScopeChoice): Promise<void>;
   /** The icon Windows shows for the tool's program, as a PNG data URL, or nothing. */
   toolIcon(id: string): Promise<string | undefined>;
-  /** What the tool's file declares, as Bildora read it, which the form editor starts from. */
-  toolManifest(id: string): Promise<ToolManifest>;
+  /** What the form editor starts from: the tool's `tool.yaml` beside its program, or Bildora's copy. */
+  formOpen(id: string): Promise<FormOpenView>;
+  /** Writes a form editor's draft as the `tool.yaml` beside its program. */
+  formSave(input: FormSaveInput): Promise<FormSaveView>;
+  /** Opens the `tool.yaml` already beside the draft's program, in place of the draft. */
+  formOpenFile(input: FormOpenFileInput): Promise<FormOpenFileView>;
   /** Asks for a file a tool wrote and reads what a result in that format could declare from it. */
   readSample(format: SampleFormat): Promise<SampleView | undefined>;
   /** The `tool.yaml` a form editor's draft would write, and the command line of its form. */
