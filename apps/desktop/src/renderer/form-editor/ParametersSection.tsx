@@ -46,7 +46,7 @@ export function ParametersSection({
   // The name references still use while the row's name is empty or taken, so they follow it once
   // it is a name of its own again.
   const referencedName = useRef<{ index: number; name: string }>(undefined);
-  const { open, opened, show, rowProps, rowMenu } = useEditableRows(parameters.length, {
+  const { open, opened, show, rowProps, rowMenu, moreButton } = useEditableRows(parameters.length, {
     duplicate: (index) => {
       referencedName.current = undefined;
       onChange(duplicated(parameters, index, (label) => t('formEditor.copyLabel', { label })));
@@ -101,7 +101,7 @@ export function ParametersSection({
       <h2 id={`${id}-heading`}>{t('formEditor.parameters')}</h2>
       <p className="field-hint">{t('formEditor.parametersHint')}</p>
       {parameters.length === 0 ? (
-        <p className="form-editor-empty">{t('formEditor.noParameters')}</p>
+        <p className="empty">{t('formEditor.noParameters')}</p>
       ) : (
         <div className="parameter-list">
           <div className="parameter-row is-heading" aria-hidden="true">
@@ -121,21 +121,24 @@ export function ParametersSection({
                   className={isOpen ? 'parameter-item is-open' : 'parameter-item'}
                   data-scope={`parameters.${String(index)}`}
                 >
-                  <button
-                    {...rowProps(index, `${id}-details-${String(index)}`)}
-                    className="parameter-row"
-                  >
-                    <span className="truncate">{parameter.label}</span>
-                    <code className="truncate">{parameter.name}</code>
-                    <span className="truncate">
-                      {typeText(parameter)}
-                      {parameter.required ? (
-                        <span className="field-required"> · {t('formEditor.required')}</span>
-                      ) : null}
-                    </span>
-                    <code className="truncate">{reachesText(parameter)}</code>
-                    <RowProblemMark shown={rowProblems.length > 0} />
-                  </button>
+                  <div className="parameter-head">
+                    <button
+                      {...rowProps(index, `${id}-details-${String(index)}`)}
+                      className="parameter-row"
+                    >
+                      <span className="truncate">{parameter.label}</span>
+                      <code className="truncate">{parameter.name}</code>
+                      <span className="truncate">
+                        {typeText(parameter)}
+                        {parameter.required ? (
+                          <span className="field-required"> · {t('formEditor.required')}</span>
+                        ) : null}
+                      </span>
+                      <code className="truncate">{reachesText(parameter)}</code>
+                      <RowProblemMark shown={rowProblems.length > 0} />
+                    </button>
+                    {moreButton(index, t('formEditor.parameterMenu', { name: parameter.label }))}
+                  </div>
                   {isOpen ? (
                     <div
                       id={`${id}-details-${String(index)}`}

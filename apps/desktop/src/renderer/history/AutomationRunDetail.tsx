@@ -202,7 +202,7 @@ function BlockDetail({ row, tools, branches, step, revision, onError }: BlockDet
       </header>
       {row.tries.length > 1 ? (
         <div
-          className="history-actions"
+          className="segmented"
           role="group"
           aria-label={t('history.tries', { count: row.tries.length })}
         >

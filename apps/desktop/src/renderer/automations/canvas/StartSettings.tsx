@@ -10,6 +10,7 @@ import {
 import type { AutomationSchedule, ScheduleDay, StartBlock } from '@bildora/protocol';
 import { t } from '../../../shared/i18n/translate.js';
 import type { ScheduleStatusView } from '../../../shared/ipc-contract.js';
+import { Notice } from '../../shell/Notice.js';
 import { RunStateBadge } from '../../shell/RunStateBadge.js';
 import type { BlockState } from '../../shell/RunStateBadge.js';
 import { without } from '../automation-draft.js';
@@ -108,7 +109,7 @@ function DaysField({
       <span className="field-label" id={id}>
         {t('canvas.scheduleOn')}
       </span>
-      <div className="schedule-days" role="group" aria-labelledby={id}>
+      <div className="segmented schedule-days" role="group" aria-labelledby={id}>
         {SCHEDULE_DAYS.map((day) => {
           const on = days.includes(day);
           return (
@@ -402,7 +403,7 @@ function Times({ status }: { readonly status: ScheduleStatusView }) {
   );
 }
 
-function Notice({
+function ScheduleNotice({
   text,
   fix,
   action,
@@ -416,7 +417,7 @@ function Notice({
   readonly busy: boolean;
 }) {
   return (
-    <div className="schedule-notice" role="status" data-testid="schedule-notice">
+    <Notice tone="warning" role="status" className="schedule-notice" testId="schedule-notice">
       <p>{text}</p>
       {fix === undefined ? null : <p className="field-hint">{fix}</p>}
       {action === undefined ? null : (
@@ -424,7 +425,7 @@ function Notice({
           {action}
         </button>
       )}
-    </div>
+    </Notice>
   );
 }
 
@@ -496,14 +497,14 @@ function ScheduleStatus({ block }: { readonly block: StartBlock }) {
       </div>
       <p className="field-hint">{t('canvas.scheduleActiveHint')}</p>
       {blocker === undefined ? null : (
-        <Notice
+        <ScheduleNotice
           text={t(`canvas.scheduleBlocked.${blocker}`)}
           fix={t(`canvas.scheduleBlocked.${blocker}Fix`)}
           busy={busy}
         />
       )}
       {status.kind === 'missing' ? (
-        <Notice
+        <ScheduleNotice
           text={t('canvas.scheduleMissing')}
           action={t('canvas.scheduleCreateAgain')}
           onAction={again}
@@ -511,7 +512,7 @@ function ScheduleStatus({ block }: { readonly block: StartBlock }) {
         />
       ) : null}
       {status.kind === 'changed' ? (
-        <Notice
+        <ScheduleNotice
           text={t('canvas.scheduleChanged')}
           action={t('canvas.scheduleRestore')}
           onAction={again}
@@ -519,7 +520,7 @@ function ScheduleStatus({ block }: { readonly block: StartBlock }) {
         />
       ) : null}
       {status.kind === 'outdated' ? (
-        <Notice
+        <ScheduleNotice
           text={t('canvas.scheduleOutdated')}
           action={t('canvas.scheduleUpdate')}
           onAction={again}

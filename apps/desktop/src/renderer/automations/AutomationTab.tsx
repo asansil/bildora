@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import {
   ArrowLeft,
@@ -37,10 +37,12 @@ import {
   historyState,
 } from '../history/history-format.js';
 import { PanelResizer } from '../shell/PanelResizer.js';
+import { SubTabs } from '../shell/SubTabs.js';
 import { RunStateBadge } from '../shell/RunStateBadge.js';
 import { ConsolePane } from '../tools/ConsolePane.js';
 import { commandFor } from './automation-draft.js';
 import { BlockSwatch } from './canvas/BlockIcon.js';
+import { ItemCard } from './canvas/ItemCard.js';
 import { BlockLibrary, CONTROL_KINDS } from './canvas/BlockLibrary.js';
 import { shownRounds } from './canvas/run-rounds.js';
 import { CalledBy } from './CalledBy.js';
@@ -257,64 +259,74 @@ function RunDetails({
   onShowRun,
 }: RunDetailsProps) {
   if (block === undefined) {
-    return <p className="field-hint">{t('canvas.runPick')}</p>;
+    return <p className="empty">{t('canvas.runPick')}</p>;
   }
   const state = step?.state ?? 'idle';
   const waiting = live && state === 'running' && step?.message !== undefined;
-  const hasTool = block.type === 'run' && tools.some(({ id }) => id === block.tool);
+  const tool = block.type === 'run' ? tools.find(({ id }) => id === block.tool) : undefined;
+  const hasTool = tool !== undefined;
   return (
-    <div className="run-details" data-testid="run-details" data-block-id={block.id}>
-      <h2>{name}</h2>
-      <p className="muted">{blockKindText(block, tools, automations)}</p>
-      <RunStateBadge state={state} />
-      {step?.round === undefined ? null : (
-        <p className="muted" data-testid="run-details-round">
-          {roundText(step.round)}
-        </p>
-      )}
-      {step?.rounds === undefined ? null : (
-        <p data-testid="run-details-rounds">{t('automation.roundsRun', { count: step.rounds })}</p>
-      )}
-      {state === 'skipped' ? <p className="muted">{t('automation.skipped')}</p> : null}
-      {state === 'disabled' ? <p className="muted">{t('automation.disabled')}</p> : null}
-      {step?.durationMs === undefined ? null : <p>{formatDuration(step.durationMs)}</p>}
-      {step?.failure === undefined ? null : <p className="field-problem">{step.failure.message}</p>}
-      {waiting ? (
-        <>
-          <p>{step.message}</p>
+    <div className="block-settings" data-testid="run-details" data-block-id={block.id}>
+      <ItemCard
+        icon={<BlockSwatch kind={block.type} tool={tool} size="large" />}
+        name={name}
+        kind={blockKindText(block, tools, automations)}
+      />
+      <div className="panel-section-body run-details">
+        <RunStateBadge state={state} />
+        {step?.round === undefined ? null : (
+          <p className="muted" data-testid="run-details-round">
+            {roundText(step.round)}
+          </p>
+        )}
+        {step?.rounds === undefined ? null : (
+          <p data-testid="run-details-rounds">
+            {t('automation.roundsRun', { count: step.rounds })}
+          </p>
+        )}
+        {state === 'skipped' ? <p className="muted">{t('automation.skipped')}</p> : null}
+        {state === 'disabled' ? <p className="muted">{t('automation.disabled')}</p> : null}
+        {step?.durationMs === undefined ? null : <p>{formatDuration(step.durationMs)}</p>}
+        {step?.failure === undefined ? null : (
+          <p className="field-problem">{step.failure.message}</p>
+        )}
+        {waiting ? (
+          <>
+            <p>{step.message}</p>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                onContinue(block.id);
+              }}
+            >
+              {t('automation.continue')}
+            </button>
+          </>
+        ) : null}
+        {block.type === 'run-automation' && step?.calledRunId !== undefined ? (
           <button
             type="button"
-            className="primary"
+            data-testid="open-called-run"
             onClick={() => {
-              onContinue(block.id);
+              onShowRun(block.automation, step.calledRunId ?? '');
             }}
           >
-            {t('automation.continue')}
+            <SquareArrowOutUpRight className="icon" aria-hidden="true" />
+            {t('automation.openRun')}
           </button>
-        </>
-      ) : null}
-      {block.type === 'run-automation' && step?.calledRunId !== undefined ? (
-        <button
-          type="button"
-          data-testid="open-called-run"
-          onClick={() => {
-            onShowRun(block.automation, step.calledRunId ?? '');
-          }}
-        >
-          <SquareArrowOutUpRight className="icon" aria-hidden="true" />
-          {t('automation.openRun')}
-        </button>
-      ) : null}
-      {block.type === 'run' && hasTool && step?.toolRunId !== undefined ? (
-        <button
-          type="button"
-          onClick={() => {
-            onShowTool(block.tool);
-          }}
-        >
-          {t('automation.openTool')}
-        </button>
-      ) : null}
+        ) : null}
+        {block.type === 'run' && hasTool && step?.toolRunId !== undefined ? (
+          <button
+            type="button"
+            onClick={() => {
+              onShowTool(block.tool);
+            }}
+          >
+            {t('automation.openTool')}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -409,7 +421,7 @@ function BlockOutput({ block, step, onError }: BlockOutputProps) {
   return (
     <div data-testid="block-output">
       {record.outputTruncated ? <p className="muted">{t('history.truncated')}</p> : null}
-      <pre className="history-output block-output">
+      <pre className="code-block history-output block-output">
         {record.output === '' ? t('history.noOutput') : record.output}
       </pre>
     </div>
@@ -544,6 +556,7 @@ function FlowEditor({
   const [lower, setLower] = useState<'problems' | 'runs' | 'outline' | 'output' | 'data'>(
     'problems',
   );
+  const lowerId = useId();
   /** The tab of the block panel, kept while other blocks are chosen. */
   const [blockTab, setBlockTab] = useState<BlockTab>('settings');
   const nameField = useRef<HTMLInputElement>(null);
@@ -1569,11 +1582,14 @@ function FlowEditor({
               />
             ) : selectedBlock === undefined ? (
               <>
-                <p className="field-hint">{t('canvas.pickBlock')}</p>
+                <p className="empty">{t('canvas.pickBlock')}</p>
                 {automation === undefined ? null : (
                   <>
                     <h2>{t('automation.fromCommandLine')}</h2>
-                    <code className="automation-command" data-testid="automation-command">
+                    <code
+                      className="code-block automation-command"
+                      data-testid="automation-command"
+                    >
                       {commandFor(automation.id)}
                     </code>
                   </>
@@ -1650,63 +1666,35 @@ function FlowEditor({
           className={`flow-lower${lowerCollapsed ? ' is-collapsed' : ''}`}
           style={lowerCollapsed ? undefined : { height: lowerHeight }}
         >
-          <div className="flow-lower-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={lower === 'problems'}
-              onClick={() => {
-                showLower('problems');
-              }}
-            >
-              {t('canvas.problems', { count: named ? checked.length : checked.length + 1 })}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={lower === 'runs'}
-              onClick={() => {
-                showLower('runs');
-              }}
-            >
-              {t('automation.pastRuns')}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={lower === 'outline'}
-              onClick={() => {
-                showLower('outline');
-              }}
-            >
-              {t('canvas.outline')}
-            </button>
-            {runOnView === undefined ? null : (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={lower === 'output'}
-                onClick={() => {
-                  showLower('output');
-                }}
-              >
-                {t('canvas.output')}
-              </button>
-            )}
-            {runOnView === undefined ? null : (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={lower === 'data'}
-                onClick={() => {
-                  showLower('data');
-                }}
-              >
-                {t('canvas.data')}
-              </button>
-            )}
-          </div>
-          <div className="flow-lower-body" role="tabpanel" hidden={lowerCollapsed}>
+          <SubTabs<typeof lower>
+            className="flow-lower-tabs"
+            label={t('canvas.lowerPanel')}
+            tabs={[
+              {
+                key: 'problems',
+                label: t('canvas.problems', { count: named ? checked.length : checked.length + 1 }),
+              },
+              { key: 'runs', label: t('automation.pastRuns') },
+              { key: 'outline', label: t('canvas.outline') },
+              ...(runOnView === undefined
+                ? []
+                : [
+                    { key: 'output' as const, label: t('canvas.output') },
+                    { key: 'data' as const, label: t('canvas.data') },
+                  ]),
+            ]}
+            selected={lower}
+            idPrefix={`${lowerId}-tab`}
+            panelId={`${lowerId}-panel`}
+            onSelect={showLower}
+          />
+          <div
+            className="flow-lower-body"
+            id={`${lowerId}-panel`}
+            role="tabpanel"
+            aria-labelledby={`${lowerId}-tab-${lower}`}
+            hidden={lowerCollapsed}
+          >
             {lower === 'data' && runOnView !== undefined ? (
               <DataView step={only === undefined ? undefined : shownSteps.get(only)} />
             ) : lower === 'output' && runOnView !== undefined ? (

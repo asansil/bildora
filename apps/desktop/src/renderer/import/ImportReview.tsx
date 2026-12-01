@@ -8,7 +8,9 @@ import type {
   RegisterTools,
   ToolScopeChoice,
 } from '../../shared/ipc-contract.js';
+import { CategoryInput } from '../shell/CategoryInput.js';
 import { Dialog } from '../shell/Dialog.js';
+import { Notice } from '../shell/Notice.js';
 import { ScopeChoice } from '../tools/ScopeChoice.js';
 
 interface Row {
@@ -37,6 +39,8 @@ function rowOf(proposal: ProposalView): Row {
 interface ImportReviewProps {
   readonly detection: DetectionView;
   readonly workspaceName: string;
+  /** The categories installed tools use, offered in each row's category. */
+  readonly categories: readonly string[];
   readonly onConfirm: (
     programs: RegisterTools['programs'],
     manifests: readonly string[],
@@ -84,7 +88,13 @@ function ManifestRow({ manifest, included, onChange }: ManifestRowProps) {
 }
 
 /** The last step of assisted import: nothing becomes a tool until the user confirms it here. */
-export function ImportReview({ detection, workspaceName, onConfirm, onClose }: ImportReviewProps) {
+export function ImportReview({
+  detection,
+  workspaceName,
+  categories,
+  onConfirm,
+  onClose,
+}: ImportReviewProps) {
   const [scope, setScope] = useState<ToolScopeChoice>('workspace');
   const [rows, setRows] = useState(() => detection.proposals.map(rowOf));
   const included = rows.filter((row) => row.included && row.name.trim() !== '');
@@ -130,9 +140,9 @@ export function ImportReview({ detection, workspaceName, onConfirm, onClose }: I
           </p>
         ) : null}
         {detection.refused.map(({ path, reason }) => (
-          <p className="notice notice-failed" key={path} data-testid="refused-manifest">
+          <Notice tone="failed" key={path} testId="refused-manifest">
             {t('import.refused', { path, reason })}
-          </p>
+          </Notice>
         ))}
         {detection.manifests.length === 0 ? null : (
           <div className="manifest-list">
@@ -190,10 +200,10 @@ export function ImportReview({ detection, workspaceName, onConfirm, onClose }: I
                     ) : null}
                   </span>
                   <span role="cell">
-                    <input
+                    <CategoryInput
+                      categories={categories}
                       value={row.category}
                       aria-label={t('form.category')}
-                      maxLength={200}
                       onChange={(event) => {
                         change(row.path, { category: event.target.value });
                       }}

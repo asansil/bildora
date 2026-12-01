@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { t } from '../../shared/i18n/translate.js';
+import { CategoryInput } from '../shell/CategoryInput.js';
 import { FieldProblems, invalidProps } from './field-problems.js';
 import { withText } from './form-draft.js';
 import type { FormDraft } from './form-draft.js';
@@ -96,22 +97,14 @@ export function IdentitySection({
         {field(
           'category',
           t('form.category'),
-          <>
-            <input
-              {...described('category')}
-              value={draft.category ?? ''}
-              maxLength={200}
-              list={`${id}-categories`}
-              onChange={(event) => {
-                onChange(withText(draft, 'category', event.target.value));
-              }}
-            />
-            <datalist id={`${id}-categories`}>
-              {categories.map((category) => (
-                <option key={category} value={category} />
-              ))}
-            </datalist>
-          </>,
+          <CategoryInput
+            {...described('category')}
+            categories={categories}
+            value={draft.category ?? ''}
+            onChange={(event) => {
+              onChange(withText(draft, 'category', event.target.value));
+            }}
+          />,
           t('form.categoryHint'),
         )}
       </div>

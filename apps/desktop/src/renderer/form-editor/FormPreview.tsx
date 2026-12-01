@@ -166,7 +166,7 @@ export function FormPreview({ draft, onError }: FormPreviewProps) {
             ) : (
               <>
                 <code
-                  className="form-preview-command"
+                  className="code-block"
                   aria-labelledby={`${id}-command`}
                   data-testid="preview-command"
                 >

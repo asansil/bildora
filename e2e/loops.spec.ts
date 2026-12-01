@@ -360,7 +360,7 @@ test('a While checks before each round, reads its condition back, and its frame 
   await settings
     .getByTestId('condition-rule')
     .nth(1)
-    .getByRole('button', { name: /Remove/ })
+    .getByRole('button', { name: /Delete/ })
     .click();
   await rule.click({ button: 'right', position: { x: 4, y: 4 } });
   await window.getByRole('menuitem', { name: 'Write as expression' }).click();

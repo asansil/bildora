@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { STDIN_TIMEOUT_DEFAULT_SECONDS } from '@bildora/protocol';
 import type { ToolScriptEntry } from '@bildora/protocol';
 import { t } from '../../shared/i18n/translate.js';
@@ -73,7 +73,7 @@ export function ConsoleAnswersSection({
         messages={problemsIn(problems, 'answers').map(({ message }) => message)}
       />
       {answers.length === 0 ? (
-        <p className="form-editor-empty">{t('formEditor.noAnswers')}</p>
+        <p className="empty">{t('formEditor.noAnswers')}</p>
       ) : (
         <ol className="answer-list" aria-labelledby={`${id}-heading`}>
           {answers.map((answer, index) => {
@@ -89,13 +89,9 @@ export function ConsoleAnswersSection({
                 className={answerProblems.length === 0 ? 'answer-item' : 'answer-item has-problem'}
                 data-scope={`answers.${String(index)}`}
               >
-                <button
-                  {...rowProps(index, key)}
-                  className="answer-number"
-                  aria-label={t('formEditor.answerMenu', { number })}
-                >
+                <span className="answer-number" aria-hidden="true">
                   {number}
-                </button>
+                </span>
                 <div className="field" data-field="expect">
                   <label className="field-label" htmlFor={`${key}-expect`}>
                     {t('formEditor.waitFor')}
@@ -152,16 +148,16 @@ export function ConsoleAnswersSection({
                     }}
                   />
                 </div>
+                {/* The answer's menu, on its ⋯ button, as a parameter's or a result's row has. */}
                 <button
-                  type="button"
-                  className="icon-button answer-delete"
-                  aria-label={t('formEditor.deleteAnswer', { number })}
-                  title={t('formEditor.deleteAnswer', { number })}
-                  onClick={() => {
-                    onChange(removed(answers, index));
-                  }}
+                  {...rowProps(index, key)}
+                  className="icon-button row-more"
+                  aria-label={t('formEditor.rowMore', {
+                    name: t('formEditor.answerMenu', { number }),
+                  })}
+                  title={t('canvas.moreActions')}
                 >
-                  <Trash2 size={16} aria-hidden="true" />
+                  <Ellipsis className="icon" aria-hidden="true" />
                 </button>
                 <FieldProblems
                   id={problemId}

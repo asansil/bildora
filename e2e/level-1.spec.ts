@@ -210,7 +210,8 @@ test('keeps values in a profile and secrets out of it', async () => {
   await runSample(window);
   await expect(consoleOf(window)).toContainText('Signed with a token');
 
-  await window.getByRole('button', { name: 'Remove' }).click();
+  await window.locator('[role="tabpanel"]:visible .tool-more').click();
+  await window.getByRole('menuitem', { name: 'Remove' }).click();
   await window.getByRole('dialog').getByRole('button', { name: 'Remove tool' }).click();
   await expect(window.getByRole('heading', { name: 'File Report', level: 1 })).toBeHidden();
 
@@ -466,10 +467,10 @@ test('Edit form… opens the editor on the form a tool already has, section by s
   ]);
 
   const parameters = editor.getByRole('list', { name: 'Parameters' });
-  await expect(parameters.getByRole('button', { name: /Longest lines/ })).toContainText(
+  await expect(parameters.getByRole('button', { name: /^Longest lines/ })).toContainText(
     'Whole number',
   );
-  await expect(parameters.getByRole('button', { name: /Signing token/ })).toContainText(
+  await expect(parameters.getByRole('button', { name: /^Signing token/ })).toContainText(
     'variable REPORT_TOKEN',
   );
   await expect(editor.getByText('secret, never shared')).toBeVisible();
@@ -498,7 +499,8 @@ test('parameters open one at a time, change type and reach, and move from their 
   const editor = window.getByTestId('form-editor');
   const formTab = window.getByRole('tab', { name: /^Form · File Report/ });
   const parameters = editor.getByRole('list', { name: 'Parameters' });
-  const row = (name: RegExp) => parameters.getByRole('button', { name });
+  // The row itself, not its ⋯ button, whose name repeats the parameter's.
+  const row = (name: RegExp) => parameters.locator('.parameter-row').filter({ hasText: name });
 
   // One row open at a time: opening another closes the first.
   await row(/Longest lines/).click();
@@ -562,7 +564,7 @@ test('results open as rows, change kind and format, and fill their columns from 
   await window.getByRole('button', { name: 'Edit form…' }).click();
   const editor = window.getByTestId('form-editor');
   const results = editor.getByRole('list', { name: 'What it creates' });
-  const row = (name: RegExp) => results.getByRole('button', { name });
+  const row = (name: RegExp) => results.locator('.parameter-row').filter({ hasText: name });
   await expect(editor).toContainText('Nothing yet.');
 
   // A new Data result opens, reading a JSON file with a first field.
@@ -655,7 +657,7 @@ test('console answers and result paths take parameters as chips by typing a brac
 
   // Renaming a parameter keeps the chip, which now refers to the new name.
   const parameters = editor.getByRole('list', { name: 'Parameters' });
-  await parameters.getByRole('button', { name: /Report title/ }).click();
+  await parameters.getByRole('button', { name: /^Report title/ }).click();
   await editor
     .getByRole('group', { name: 'Report title' })
     .getByLabel('Name in links')
@@ -665,13 +667,14 @@ test('console answers and result paths take parameters as chips by typing a brac
     '{{params.heading}}',
   );
 
-  // The number opens the answer's menu; the bin deletes it.
+  // An answer's ⋯ button opens its menu, as a parameter's row has.
   await answers.getByLabel('Give up after').fill('5');
-  await answers.getByRole('button', { name: 'Answer 1', exact: true }).click();
+  await answers.getByRole('button', { name: 'Actions for Answer 1', exact: true }).click();
   await window.getByRole('menuitem', { name: /Duplicate/ }).click();
   await expect(answers.getByRole('listitem')).toHaveCount(2);
   await expect(answers.getByLabel('Give up after').nth(1)).toHaveValue('5');
-  await answers.getByRole('button', { name: 'Delete answer 2' }).click();
+  await answers.getByRole('button', { name: 'Actions for Answer 2', exact: true }).click();
+  await window.getByRole('menuitem', { name: /Delete/ }).click();
   await expect(answers.getByRole('listitem')).toHaveCount(1);
 
   // A result path offers the same, leaving out the secret token.
@@ -718,7 +721,8 @@ test('the preview shows the form, its command line and the file as the form is e
   // Editing the form changes the preview: a new flag, and a field that becomes required.
   await editor
     .getByRole('list', { name: 'Parameters' })
-    .getByRole('button', { name: /Longest lines/ })
+    .locator('.parameter-row')
+    .filter({ hasText: /Longest lines/ })
     .click();
   const top = editor.getByRole('group', { name: 'Longest lines' });
   await top.getByRole('textbox', { name: 'Flag' }).fill('--longest');
@@ -753,7 +757,8 @@ test('problems are listed at the top, marked on their row and field, and keep th
   // A flag without its dashes: the list names the parameter, the row and the field show it.
   const row = editor
     .getByRole('list', { name: 'Parameters' })
-    .getByRole('button', { name: /Longest lines/ });
+    .locator('.parameter-row')
+    .filter({ hasText: /Longest lines/ });
   await row.click();
   const flag = editor.getByRole('group', { name: 'Longest lines' }).getByRole('textbox', {
     name: 'Flag',

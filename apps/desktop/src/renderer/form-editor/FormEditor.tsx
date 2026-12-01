@@ -7,7 +7,8 @@ import type {
   PathVariableView,
   ToolView,
 } from '../../shared/ipc-contract.js';
-import { Dialog } from '../shell/Dialog.js';
+import { ConfirmDialog } from '../shell/ConfirmDialog.js';
+import { Notice } from '../shell/Notice.js';
 import { ProgramIcon } from '../shell/ProgramIcon.js';
 import { ConsoleAnswersSection } from './ConsoleAnswersSection.js';
 import { FormPreview } from './FormPreview.js';
@@ -303,49 +304,31 @@ export function FormEditor({ tool, categories, onDirty, onSaved, onError }: Form
         </span>
       </header>
       {saveNote === undefined ? null : (
-        <div className="notice notice-warning" role="status" data-testid="form-save-note">
-          <TriangleAlert className="icon" aria-hidden="true" />
-          <span>{noteText(saveNote)}</span>
-        </div>
+        <Notice tone="warning" role="status" testId="form-save-note">
+          {noteText(saveNote)}
+        </Notice>
       )}
       {replacing === undefined ? null : (
-        <Dialog
+        <ConfirmDialog
           title={t('formEditor.replaceTitle')}
+          confirm={t('formEditor.replace')}
+          tone="danger"
+          other={{
+            label: t('formEditor.openThatFile'),
+            onChoose: () => {
+              openThatFile(replacing);
+            },
+          }}
+          onConfirm={() => {
+            save(true);
+          }}
           onClose={() => {
             setReplacing(undefined);
           }}
         >
           <p>{t('formEditor.replaceBody', { path: replacing })}</p>
           <p className="muted">{t('formEditor.replaceHint')}</p>
-          <div className="dialog-actions">
-            <button
-              type="button"
-              autoFocus
-              onClick={() => {
-                setReplacing(undefined);
-              }}
-            >
-              {t('form.cancel')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                openThatFile(replacing);
-              }}
-            >
-              {t('formEditor.openThatFile')}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                save(true);
-              }}
-            >
-              {t('formEditor.replace')}
-            </button>
-          </div>
-        </Dialog>
+        </ConfirmDialog>
       )}
       {draft === undefined || initial === undefined ? null : (
         <div className="form-editor-body">

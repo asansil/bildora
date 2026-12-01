@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { FlaskConical, Play, TriangleAlert } from 'lucide-react';
+import { FlaskConical, Play } from 'lucide-react';
 import { t } from '../../shared/i18n/translate.js';
 import type { TestPlanView } from '../../shared/ipc-contract.js';
 import { Dialog } from '../shell/Dialog.js';
+import { Notice } from '../shell/Notice.js';
 import { ParameterForm } from '../tools/ParameterForm.js';
 import { formProblems, submittedValues } from '../tools/parameter-form.js';
 import type { FormValues } from '../tools/parameter-form.js';
@@ -135,26 +136,23 @@ export function TestDialog({
           </ul>
         ) : null}
         {warn ? (
-          <div className="notice test-warning" role="note">
-            <TriangleAlert className="icon" aria-hidden="true" />
-            <div>
-              <p>{t('test.warning')}</p>
-              <label className="field-check">
-                <input
-                  type="checkbox"
-                  checked={stopWarning}
-                  onChange={(event) => {
-                    setStopWarning(event.target.checked);
-                  }}
-                />
-                {t('test.stopWarning')}
-              </label>
-            </div>
-          </div>
+          <Notice tone="warning" role="note" className="test-warning">
+            <p>{t('test.warning')}</p>
+            <label className="field-check">
+              <input
+                type="checkbox"
+                checked={stopWarning}
+                onChange={(event) => {
+                  setStopWarning(event.target.checked);
+                }}
+              />
+              {t('test.stopWarning')}
+            </label>
+          </Notice>
         ) : null}
         <div className="dialog-actions">
           <button type="button" onClick={onClose}>
-            {t('test.cancel')}
+            {t('form.cancel')}
           </button>
           <button type="submit" className="primary">
             {kind === 'block' ? (

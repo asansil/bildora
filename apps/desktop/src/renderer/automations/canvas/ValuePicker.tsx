@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { ChevronDown, Crosshair } from 'lucide-react';
 import { t } from '../../../shared/i18n/translate.js';
+import { listKey, useActiveInView } from '../../shell/list-navigation.js';
 import { choiceKind } from './values.js';
 import type { ValueChoice } from './values.js';
 
@@ -143,6 +144,7 @@ export function ValuePicker({
     if (expression !== '') onExpression(expression);
   };
   const optionId = (choice: ValueChoice): string => `${listId}-${String(options.indexOf(choice))}`;
+  useActiveInView(anchor, showing && current !== undefined ? optionId(current) : undefined);
 
   return (
     <div className="value-field" data-testid="value-picker">
@@ -182,29 +184,28 @@ export function ValuePicker({
                 else close();
               }}
               onKeyDown={(event) => {
-                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                if (!showing && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
                   event.preventDefault();
-                  if (!showing) {
-                    setOpen(true);
-                    setActive(0);
-                    return;
-                  }
-                  const step = event.key === 'ArrowDown' ? 1 : -1;
-                  if (options.length > 0) {
-                    setActive(
-                      (Math.min(active, options.length - 1) + step + options.length) %
-                        options.length,
-                    );
-                  }
-                } else if (event.key === 'Enter') {
-                  if (typing) {
-                    event.preventDefault();
-                    commitTyped();
-                  } else if (showing && current !== undefined) {
-                    event.preventDefault();
-                    pick(current);
-                  }
-                } else if (event.key === 'Escape' && (open || query !== undefined)) {
+                  setOpen(true);
+                  setActive(0);
+                  return;
+                }
+                if (typing && event.key === 'Enter') {
+                  event.preventDefault();
+                  commitTyped();
+                  return;
+                }
+                // Tab completes only what was typed, so tabbing through a field never changes it.
+                const result = listKey(event.key, active, showing ? options.length : 0, {
+                  tabAccepts: query !== undefined,
+                });
+                if (result?.kind === 'move') {
+                  event.preventDefault();
+                  setActive(result.index);
+                } else if (result?.kind === 'accept' && current !== undefined) {
+                  event.preventDefault();
+                  pick(current);
+                } else if (result?.kind === 'close' && (open || query !== undefined)) {
                   event.preventDefault();
                   event.stopPropagation();
                   close();

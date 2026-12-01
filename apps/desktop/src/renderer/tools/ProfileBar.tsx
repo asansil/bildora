@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { t } from '../../shared/i18n/translate.js';
 import type { ProfileView } from '../../shared/ipc-contract.js';
+import { ConfirmDialog } from '../shell/ConfirmDialog.js';
 import { Dialog } from '../shell/Dialog.js';
 
 interface ProfileBarProps {
@@ -126,35 +127,20 @@ export function ProfileBar({
       ) : null}
 
       {removing && current !== undefined ? (
-        <Dialog
+        <ConfirmDialog
           title={t('profile.removeTitle', { name: current.name })}
+          confirm={t('profile.remove')}
+          tone="danger"
+          onConfirm={() => {
+            setRemoving(false);
+            onRemove();
+          }}
           onClose={() => {
             setRemoving(false);
           }}
         >
-          <p>{t('profile.removeBody')}</p>
-          <div className="dialog-actions">
-            <button
-              type="button"
-              autoFocus
-              onClick={() => {
-                setRemoving(false);
-              }}
-            >
-              {t('form.cancel')}
-            </button>
-            <button
-              type="button"
-              className="danger filled"
-              onClick={() => {
-                setRemoving(false);
-                onRemove();
-              }}
-            >
-              {t('profile.remove')}
-            </button>
-          </div>
-        </Dialog>
+          {t('profile.removeBody')}
+        </ConfirmDialog>
       ) : null}
     </div>
   );

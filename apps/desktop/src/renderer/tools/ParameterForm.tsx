@@ -1,5 +1,6 @@
 import { Fragment, useId } from 'react';
 import type { ReactNode } from 'react';
+import { FolderOpen } from 'lucide-react';
 import { t } from '../../shared/i18n/translate.js';
 import type { MessageKey } from '../../shared/i18n/translate.js';
 import type { ParameterView, PathRequest } from '../../shared/ipc-contract.js';
@@ -42,8 +43,13 @@ function Field({
   const { label, description, type, choices, required, secret, delivery } = parameter;
   const text = typeof value === 'string' ? value : '';
   const hintId = `${id}-hint`;
-  const described =
-    problem === undefined && description === undefined ? {} : { 'aria-describedby': hintId };
+  const describedBy = [
+    problem === undefined ? undefined : `${hintId}-problem`,
+    description === undefined ? undefined : hintId,
+  ]
+    .filter((part) => part !== undefined)
+    .join(' ');
+  const described = describedBy === '' ? {} : { 'aria-describedby': describedBy };
   const invalid = problem === undefined ? {} : { 'aria-invalid': true };
   /** The choice a list left empty gets, shown as chosen but dimmed. */
   const inheritedChoice =
@@ -130,8 +136,14 @@ function Field({
             }}
           />
           {type === 'path' ? (
-            <button type="button" onClick={onBrowse}>
-              {t('runner.browse')}
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={t('runner.browse')}
+              title={t('runner.browse')}
+              onClick={onBrowse}
+            >
+              <FolderOpen className="icon" aria-hidden="true" />
             </button>
           ) : null}
           {type === 'path' ? pathControl : null}
@@ -142,16 +154,17 @@ function Field({
           ) : null}
         </div>
       )}
+      {/* A problem shows above the help, which stays, as in the form editor. */}
       {problem === undefined ? null : (
-        <span className="field-problem" id={hintId}>
+        <span className="field-problem" id={`${hintId}-problem`}>
           {t(problem)}
         </span>
       )}
-      {problem === undefined && description !== undefined ? (
+      {description === undefined ? null : (
         <span className="field-hint" id={hintId}>
           {description}
         </span>
-      ) : null}
+      )}
       {secret === true && delivery === 'argument' ? (
         <span className="field-hint">{t('runner.secretArgument')}</span>
       ) : null}

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import type { SyntheticEvent } from 'react';
-import { X } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { t } from '../../shared/i18n/translate.js';
 import type { PathVariableView } from '../../shared/ipc-contract.js';
+import { ConfirmDialog } from '../shell/ConfirmDialog.js';
 
 const api = window.bildora;
 const NAME_MAX_LENGTH = 64;
@@ -17,6 +18,8 @@ export function PathVariablesEditor({ onChanged, onError }: PathVariablesEditorP
   const [variables, setVariables] = useState<readonly PathVariableView[]>([]);
   const [name, setName] = useState('');
   const [value, setValue] = useState('');
+  /** The variable being deleted, while its question is open. Nothing undoes a delete. */
+  const [removing, setRemoving] = useState<string>();
   const id = useId();
 
   const load = useCallback((): Promise<void> => api.listPathVariables().then(setVariables), []);
@@ -62,11 +65,12 @@ export function PathVariablesEditor({ onChanged, onError }: PathVariablesEditorP
                 type="button"
                 className="icon-button"
                 aria-label={t('settings.pathVariableRemove', { name: variable.name })}
+                title={t('settings.pathVariableRemove', { name: variable.name })}
                 onClick={() => {
-                  void api.removePathVariable(variable.name).then(changed).catch(onError);
+                  setRemoving(variable.name);
                 }}
               >
-                <X className="icon" aria-hidden="true" />
+                <Trash2 className="icon" aria-hidden="true" />
               </button>
             </li>
           ))}
@@ -102,6 +106,23 @@ export function PathVariablesEditor({ onChanged, onError }: PathVariablesEditorP
           {t('settings.pathVariableAdd')}
         </button>
       </form>
+      {removing === undefined ? null : (
+        <ConfirmDialog
+          title={t('settings.pathVariableRemoveTitle', { name: removing })}
+          confirm={t('menu.delete')}
+          tone="danger"
+          onConfirm={() => {
+            const name = removing;
+            setRemoving(undefined);
+            void api.removePathVariable(name).then(changed).catch(onError);
+          }}
+          onClose={() => {
+            setRemoving(undefined);
+          }}
+        >
+          {t('settings.pathVariableRemoveBody')}
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

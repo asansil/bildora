@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { CircleCheck, History, Pencil, Play, Square } from 'lucide-react';
+import { History, Pencil, Play, Square } from 'lucide-react';
 import { t } from '../../shared/i18n/translate.js';
 import type {
   ParameterView,
@@ -9,12 +9,14 @@ import type {
   RunView,
   ToolView,
 } from '../../shared/ipc-contract.js';
+import { Notice } from '../shell/Notice.js';
 import { ProgramIcon } from '../shell/ProgramIcon.js';
 import { RunStateBadge } from '../shell/RunStateBadge.js';
 import { ConsolePane } from './ConsolePane.js';
 import type { ConsoleSize } from './ConsolePane.js';
 import { ParameterForm } from './ParameterForm.js';
 import { ProfileBar } from './ProfileBar.js';
+import { ToolMoreButton } from './ToolMenu.js';
 import { FavoriteButton, RuntimeWarning, failureText } from './ToolDetails.js';
 import {
   formDiffers,
@@ -223,15 +225,21 @@ export function ToolRunner({
         <h1 title={tool.name}>{tool.name}</h1>
         <FavoriteButton tool={tool} favorite={favorite} onToggle={onToggleFavorite} />
         <RunStateBadge state={summary.state} />
+        <ToolMoreButton
+          tool={tool}
+          running={isRunning}
+          onEdit={onEdit}
+          onMove={onMove}
+          onRemove={onRemove}
+        />
       </header>
       {tool.description === undefined ? null : (
         <p className="tool-description">{tool.description}</p>
       )}
       {notice === undefined ? null : (
-        <div className="notice notice-done" role="status" data-testid="tool-notice">
-          <CircleCheck className="icon" aria-hidden="true" />
-          <span>{notice}</span>
-        </div>
+        <Notice tone="done" role="status" testId="tool-notice">
+          {notice}
+        </Notice>
       )}
       {tool.runtime.status === 'ready' ? null : (
         <RuntimeWarning runtime={tool.runtime} onCheckAgain={onCheckAgain} />
@@ -291,22 +299,23 @@ export function ToolRunner({
       />
 
       <div className="actions">
-        <button type="button" className="primary" disabled={!runnable} onClick={run}>
-          <Play className="icon" aria-hidden="true" />
-          {t('runner.run')}
-        </button>
-        <button
-          type="button"
-          disabled={!isRunning}
-          onClick={() => {
-            if (active !== undefined) {
+        {/* One button that runs and, while the tool runs, stops it, as an automation's does. */}
+        {active === undefined ? (
+          <button type="button" className="primary" disabled={!runnable} onClick={run}>
+            <Play className="icon" aria-hidden="true" />
+            {t('runner.run')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
               onStop(active.runId);
-            }
-          }}
-        >
-          <Square className="icon" aria-hidden="true" />
-          {t('tool.stop')}
-        </button>
+            }}
+          >
+            <Square className="icon" aria-hidden="true" />
+            {t('tool.stop')}
+          </button>
+        )}
         <button type="button" onClick={onEditForm}>
           <Pencil className="icon" aria-hidden="true" />
           {t('tool.editForm')}
@@ -314,15 +323,6 @@ export function ToolRunner({
         <button type="button" onClick={onHistory}>
           <History className="icon" aria-hidden="true" />
           {t('runner.history')}
-        </button>
-        <button type="button" onClick={onEdit}>
-          {t('tool.edit')}
-        </button>
-        <button type="button" disabled={isRunning} onClick={onMove}>
-          {t(tool.scope === 'global' ? 'tool.moveToWorkspace' : 'tool.moveToGlobal')}
-        </button>
-        <button type="button" className="danger" disabled={isRunning} onClick={onRemove}>
-          {t('tool.remove')}
         </button>
       </div>
 
@@ -342,9 +342,9 @@ export function ToolRunner({
         </div>
       )}
       {failure === undefined || isRunning ? null : (
-        <div className="notice notice-failed" role="status" data-testid="run-failure">
-          <p>{failure}</p>
-        </div>
+        <Notice tone="failed" role="status" testId="run-failure">
+          {failure}
+        </Notice>
       )}
 
       <ConsolePane runId={shownRun?.runId} running={isRunning} onSize={rememberSize} />

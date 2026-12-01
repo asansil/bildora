@@ -61,7 +61,7 @@ export function DataView({ step }: { readonly step: StepRunView | undefined }) {
         {t('data.raw')}
       </label>
       {raw ? (
-        <pre className="data-json">{JSON.stringify(asJson(values, outputs), null, 2)}</pre>
+        <pre className="code-block">{JSON.stringify(asJson(values, outputs), null, 2)}</pre>
       ) : (
         <>
           <section aria-label={t('data.received')}>

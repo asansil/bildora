@@ -41,7 +41,7 @@ export function ResultsSection({
   onChange,
 }: ResultsSectionProps) {
   const id = useId();
-  const { open, opened, show, rowProps, rowMenu } = useEditableRows(outputs.length, {
+  const { open, opened, show, rowProps, rowMenu, moreButton } = useEditableRows(outputs.length, {
     duplicate: (index) => {
       onChange(duplicatedResult(outputs, index));
     },
@@ -90,7 +90,7 @@ export function ResultsSection({
           <span className="field-hint">{t('formEditor.fromFormHint')}</span>
         </h3>
         {parameters.length === 0 ? (
-          <p className="form-editor-empty">{t('formEditor.noParameters')}</p>
+          <p className="empty">{t('formEditor.noParameters')}</p>
         ) : (
           <ul className="result-list">
             {parameters.map((parameter, index) => {
@@ -113,7 +113,7 @@ export function ResultsSection({
           <span className="field-hint">{t('formEditor.createsHint')}</span>
         </h3>
         {outputs.length === 0 ? (
-          <p className="form-editor-empty">{t('formEditor.noResults')}</p>
+          <p className="empty">{t('formEditor.noResults')}</p>
         ) : (
           <div className="parameter-list">
             <ul aria-labelledby={`${id}-creates`}>
@@ -128,19 +128,22 @@ export function ResultsSection({
                     className={isOpen ? 'parameter-item is-open' : 'parameter-item'}
                     data-scope={`results.${String(index)}`}
                   >
-                    <button
-                      {...rowProps(index, `${id}-details-${String(index)}`)}
-                      className="parameter-row result-row"
-                    >
-                      <span>
-                        <span className="result-kind">{resultKindText(output)}</span>
-                      </span>
-                      <code className="truncate">{output.name}</code>
-                      <code className="truncate" title={where}>
-                        {where}
-                      </code>
-                      <RowProblemMark shown={rowProblems.length > 0} />
-                    </button>
+                    <div className="parameter-head">
+                      <button
+                        {...rowProps(index, `${id}-details-${String(index)}`)}
+                        className="parameter-row result-row"
+                      >
+                        <span>
+                          <span className="result-kind">{resultKindText(output)}</span>
+                        </span>
+                        <code className="truncate">{output.name}</code>
+                        <code className="truncate" title={where}>
+                          {where}
+                        </code>
+                        <RowProblemMark shown={rowProblems.length > 0} />
+                      </button>
+                      {moreButton(index, t('formEditor.resultMenu', { name: output.name }))}
+                    </div>
                     {isOpen ? (
                       <div
                         id={`${id}-details-${String(index)}`}

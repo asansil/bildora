@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
+import { Notice } from '../shell/Notice.js';
 import { CSV_SEPARATORS, OUTPUT_FIELD_TYPES, OUTPUT_VALUE_TYPES } from '@bildora/protocol';
 import type { CsvSeparator, ToolOutput, ToolOutputFieldType } from '@bildora/protocol';
 import { t } from '../../shared/i18n/translate.js';
@@ -169,9 +170,7 @@ export function ResultDetails({ output, choices, problems, onChange }: ResultDet
 
       {'param' in output ? (
         <div className="field" data-field="param">
-          <p className="notice" role="note">
-            {t('formEditor.settingResult', { name: output.param })}
-          </p>
+          <Notice role="note">{t('formEditor.settingResult', { name: output.param })}</Notice>
           <FieldProblems id={`${id}-param-problem`} messages={fieldMessages(problems, 'param')} />
         </div>
       ) : null}
@@ -298,18 +297,17 @@ export function ResultDetails({ output, choices, problems, onChange }: ResultDet
       )}
 
       {sample === undefined ? null : 'problem' in sample ? (
-        <p className="notice notice-failed" role="alert">
+        <Notice tone="failed" role="alert">
           {t('formEditor.sampleProblem', { file: sample.file, problem: sample.problem })}
-        </p>
+        </Notice>
       ) : (
-        <div className="notice notice-done" role="status">
-          <p>
-            {t('formEditor.filled', { file: sample.file, count: sampleCount(sample.items) })}
-            {sample.skipped.length === 0
-              ? null
-              : ` ${t('formEditor.sampleSkipped', { names: sample.skipped.join(', ') })}`}
-          </p>
-        </div>
+        <Notice tone="done" role="status">
+          {`${t('formEditor.filled', { file: sample.file, count: sampleCount(sample.items) })}${
+            sample.skipped.length === 0
+              ? ''
+              : ` ${t('formEditor.sampleSkipped', { names: sample.skipped.join(', ') })}`
+          }`}
+        </Notice>
       )}
     </div>
   );
@@ -458,12 +456,13 @@ function ItemTable({ output, format, problems, onChange, onFill }: ItemTableProp
                   type="button"
                   className="icon-button"
                   aria-label={t('formEditor.deleteItem', { name: item.name || String(index + 1) })}
+                  title={t('formEditor.deleteItem', { name: item.name || String(index + 1) })}
                   disabled={items.length === 1}
                   onClick={() => {
                     onChange(withItems(output, removed(items, index)));
                   }}
                 >
-                  <X className="icon" aria-hidden="true" />
+                  <Trash2 className="icon" aria-hidden="true" />
                 </button>
               </td>
             </tr>

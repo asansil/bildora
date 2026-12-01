@@ -70,7 +70,8 @@
   --bildora-line-tight: 1.25;
   --bildora-line-normal: 1.45;
 
-  /* Spacing, on a 4px grid. */
+  /* Spacing, on a 4px grid, with a half step for hairline gaps between rows. */
+  --bildora-space-half: 2px;
   --bildora-space-1: 4px;
   --bildora-space-2: 8px;
   --bildora-space-3: 12px;
@@ -82,7 +83,13 @@
   --bildora-radius-sm: 3px;
   --bildora-radius-md: 5px;
   --bildora-radius-lg: 8px;
+  /* Chips and counts: fully rounded ends. */
+  --bildora-radius-pill: 999px;
   --bildora-row-height: 28px;
+  /* A control that cannot be used now, and something drawn as stepped back, such as a skipped
+     block. One value each, so every disabled thing looks equally disabled. */
+  --bildora-opacity-disabled: 0.5;
+  --bildora-opacity-dimmed: 0.5;
   --bildora-control-height: 28px;
   --bildora-shadow-overlay: 0 8px 28px
     light-dark(oklch(0.3 0.01 235 / 0.18), oklch(0.05 0.01 235 / 0.55));

@@ -167,9 +167,12 @@ test('a tool moves between Global and a Workspace', async () => {
   await expect(window.getByTestId('start-screen')).toBeVisible();
   await openTool(window, 'moved', 'Moved Tool');
 
-  await window.getByRole('button', { name: 'Move to this Workspace' }).click();
+  await window.locator('[role="tabpanel"]:visible .tool-more').click();
+  await window.getByRole('menuitem', { name: 'Move to this Workspace' }).click();
   await window.getByRole('button', { name: 'Move tool' }).click();
-  await expect(window.getByRole('button', { name: 'Move to Global' })).toBeVisible();
+  await window.locator('[role="tabpanel"]:visible .tool-more').click();
+  await expect(window.getByRole('menuitem', { name: 'Move to Global' })).toBeVisible();
+  await window.keyboard.press('Escape');
 
   await switchWorkspace(window, 'Default');
   await expect(rail(window, 'moved')).toHaveCount(0);
@@ -319,7 +322,8 @@ test('a tool can point through a path variable, which each computer fills in', a
   const { window } = session;
   await addTool(session, 'Portable Tool', 'portable');
 
-  await window.getByRole('button', { name: 'Edit details' }).click();
+  await window.locator('[role="tabpanel"]:visible .tool-more').click();
+  await window.getByRole('menuitem', { name: 'Edit details' }).click();
   await window.getByLabel('Program').fill(String.raw`{{paths.scripts}}\tool.bat`);
   await window.getByRole('button', { name: 'Save' }).click();
   await expect(window.getByTestId('runtime-warning')).toContainText('scripts');
@@ -448,7 +452,9 @@ test('a data folder from before Workspaces keeps everything', async () => {
   const { app, window } = await launchShell();
   await expect(window.getByTestId('status-workspace')).toHaveText('Workspace: Default');
   await openTool(window, 'Uncategorized', 'Old Tool');
-  await expect(window.getByRole('button', { name: 'Move to this Workspace' })).toBeVisible();
+  await window.locator('[role="tabpanel"]:visible .tool-more').click();
+  await expect(window.getByRole('menuitem', { name: 'Move to this Workspace' })).toBeVisible();
+  await window.keyboard.press('Escape');
   expect(await app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)).toBe(true);
 
   await rail(window, 'Run history').click();

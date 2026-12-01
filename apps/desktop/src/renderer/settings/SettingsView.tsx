@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { t } from '../../shared/i18n/translate.js';
 import type { MessageKey } from '../../shared/i18n/translate.js';
 import type { ShellTheme } from '../../shared/ipc-contract.js';
+import { ConfirmDialog } from '../shell/ConfirmDialog.js';
 import { Dialog } from '../shell/Dialog.js';
 import { PathVariablesEditor } from './PathVariablesEditor.js';
 
@@ -127,35 +128,20 @@ export function SettingsView({
       </div>
 
       {clearing ? (
-        <Dialog
+        <ConfirmDialog
           title={t('settings.clearHistoryTitle')}
+          confirm={t('settings.clearHistory')}
+          tone="danger"
+          onConfirm={() => {
+            setClearing(false);
+            onClearHistory();
+          }}
           onClose={() => {
             setClearing(false);
           }}
         >
-          <p>{t('settings.clearHistoryBody')}</p>
-          <div className="dialog-actions">
-            <button
-              type="button"
-              autoFocus
-              onClick={() => {
-                setClearing(false);
-              }}
-            >
-              {t('form.cancel')}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                setClearing(false);
-                onClearHistory();
-              }}
-            >
-              {t('settings.clearHistory')}
-            </button>
-          </div>
-        </Dialog>
+          {t('settings.clearHistoryBody')}
+        </ConfirmDialog>
       ) : null}
     </Dialog>
   );

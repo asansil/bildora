@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { t } from '../../shared/i18n/translate.js';
 import type { ToolDetailsInput, ToolScopeChoice } from '../../shared/ipc-contract.js';
+import { CategoryInput } from '../shell/CategoryInput.js';
 import { Dialog } from '../shell/Dialog.js';
 import { ScopeChoice } from './ScopeChoice.js';
 
@@ -11,6 +12,8 @@ interface ToolFormProps {
   readonly program?: string | undefined;
   /** Names the current Workspace in the scope choice, which only adding shows. */
   readonly workspaceName: string;
+  /** The categories installed tools use, offered in the category field. */
+  readonly categories: readonly string[];
   readonly initial: ToolDetailsInput;
   readonly onSubmit: (details: ToolDetailsInput, scope: ToolScopeChoice) => void;
   readonly onClose: () => void;
@@ -21,6 +24,7 @@ export function ToolForm({
   mode,
   program,
   workspaceName,
+  categories,
   initial,
   onSubmit,
   onClose,
@@ -92,10 +96,10 @@ export function ToolForm({
           <label className="field-label" htmlFor={`${id}-category`}>
             {t('form.category')}
           </label>
-          <input
+          <CategoryInput
             id={`${id}-category`}
+            categories={categories}
             value={category}
-            maxLength={200}
             aria-describedby={`${id}-category-hint`}
             onChange={(event) => {
               setCategory(event.target.value);
@@ -109,8 +113,9 @@ export function ToolForm({
           <label className="field-label" htmlFor={`${id}-description`}>
             {t('form.description')}
           </label>
-          <input
+          <textarea
             id={`${id}-description`}
+            rows={2}
             value={description}
             maxLength={1000}
             onChange={(event) => {

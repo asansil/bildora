@@ -624,7 +624,7 @@ test('Enter hands the keyboard back, F2 renames, Replace starts a block afresh, 
     .getByRole('menu', { name: 'Replace' })
     .getByRole('menuitem', { name: 'Search…' })
     .click();
-  await window.getByTestId('add-choices').getByRole('button', { name: 'Writer' }).click();
+  await window.getByTestId('add-choices').getByRole('option', { name: 'Writer' }).click();
   await expect(block(window, 'Writer1')).toBeVisible();
   await expect(block(window, 'first')).toHaveCount(0);
   await expect(settings(window)).toHaveAttribute('data-block-id', 'Writer1');

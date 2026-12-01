@@ -85,9 +85,6 @@
 
 .flow-side h2 {
   margin: 0 0 var(--bildora-space-2);
-  font-size: var(--bildora-text-sm);
-  font-weight: var(--bildora-weight-semibold);
-  color: var(--bildora-text-muted);
 }
 
 .flow-side h2 + * {
@@ -99,7 +96,7 @@
   margin: 0 0 var(--bildora-space-4);
   padding: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--bildora-space-half);
 }
 
 .library-item {
@@ -110,7 +107,7 @@
   min-height: var(--bildora-control-height);
   padding: 0 var(--bildora-space-2);
   border: 1px solid transparent;
-  border-radius: var(--bildora-radius-md);
+  border-radius: var(--bildora-radius-sm);
   background: transparent;
   text-align: left;
   cursor: grab;
@@ -155,6 +152,11 @@
   color: var(--bildora-status-warning);
 }
 
+.block-swatch--neutral {
+  background: var(--bildora-surface-hover);
+  color: var(--bildora-text-muted);
+}
+
 .library-search {
   margin-bottom: var(--bildora-space-3);
 }
@@ -194,27 +196,42 @@
   background: var(--bildora-surface-panel);
 }
 
-.flow-lower-tabs {
+/* Tabs inside a panel: the lower panel's and the block panel's look and work the same. */
+.subtabs {
   display: flex;
-  gap: var(--bildora-space-1);
-  padding: var(--bildora-space-1) var(--bildora-space-2) 0;
+  gap: var(--bildora-space-half);
+  padding: 0 var(--bildora-space-2);
   border-bottom: 1px solid var(--bildora-border);
+  background: var(--bildora-surface-panel);
 }
 
-.flow-lower-tabs button {
+.subtabs button {
+  height: 30px;
+  padding: 0 var(--bildora-space-2);
   border: none;
   border-bottom: 2px solid transparent;
   border-radius: 0;
   background: transparent;
+  color: var(--bildora-text-muted);
+  font-weight: var(--bildora-weight-medium);
+}
+
+.subtabs button:hover:not(:disabled) {
+  color: var(--bildora-text);
+  background: transparent;
+}
+
+.subtabs button[aria-selected='true'] {
+  color: var(--bildora-text);
+  border-bottom-color: var(--bildora-accent);
+}
+
+.subtabs button:focus-visible {
+  outline-offset: -2px;
 }
 
 .flow-lower.is-collapsed .flow-lower-tabs {
   border-bottom: none;
-}
-
-.flow-lower-tabs button[aria-selected='true'] {
-  border-bottom-color: var(--bildora-accent);
-  font-weight: var(--bildora-weight-medium);
 }
 
 .flow-lower-body {
@@ -255,7 +272,7 @@
   width: 100%;
   padding: var(--bildora-space-1) var(--bildora-space-2);
   border: none;
-  border-radius: var(--bildora-radius-md);
+  border-radius: var(--bildora-radius-sm);
   background: transparent;
   text-align: left;
 }
@@ -551,7 +568,7 @@
 }
 
 .loop.is-skipped {
-  opacity: 0.5;
+  opacity: var(--bildora-opacity-dimmed);
   border-style: dashed;
 }
 
@@ -666,7 +683,7 @@
 }
 
 .loop-round-step:disabled {
-  opacity: 0.4;
+  opacity: var(--bildora-opacity-disabled);
   cursor: default;
 }
 
@@ -712,18 +729,18 @@
 /* The run view: state by icon, Skipped blocks dimmed, the path taken drawn heavier. */
 /* A disabled block, which the run passes through: dimmed, with its border solid, unlike Skipped. */
 .block.is-disabled {
-  opacity: 0.45;
+  opacity: var(--bildora-opacity-dimmed);
 }
 
 .block.is-skipped {
-  opacity: 0.5;
+  opacity: var(--bildora-opacity-dimmed);
   border-style: dashed;
 }
 
 /* In a test, blocks that kept what the run it reused left: dimmed, with the state they had. */
 .block.is-reused,
 .loop.is-reused {
-  opacity: 0.55;
+  opacity: var(--bildora-opacity-dimmed);
 }
 
 .block.is-running {
@@ -840,12 +857,8 @@
   gap: 2px;
   max-width: 240px;
   padding: var(--bildora-space-1) var(--bildora-space-2);
-  background: var(--bildora-surface-raised);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
-  box-shadow: var(--bildora-shadow-overlay);
   font-size: var(--bildora-text-xs);
-  line-height: 1.3;
+  line-height: var(--bildora-line-tight);
   color: var(--bildora-text);
   pointer-events: none;
 }
@@ -946,10 +959,24 @@
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--bildora-space-1);
-  padding: var(--bildora-space-2);
+  padding: var(--bildora-space-2) var(--bildora-space-3);
   margin-bottom: var(--bildora-space-2);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
+}
+
+/* A Switch case: its name, its rules and its delete, as one card. */
+.switch-case {
+  display: grid;
+  gap: var(--bildora-space-2);
+  padding: var(--bildora-space-2) var(--bildora-space-3);
+}
+
+/* Rules nested in a case need no card of their own. */
+.switch-case .condition-rule {
+  padding: 0 0 var(--bildora-space-2);
+  border: 0;
+  border-bottom: 1px solid var(--bildora-border);
+  border-radius: 0;
+  background: transparent;
 }
 
 .choice-list {
@@ -966,6 +993,11 @@
   justify-content: flex-start;
   width: 100%;
   text-align: left;
+  border-color: transparent;
+}
+
+.choice-list button.is-active {
+  background: var(--bildora-surface-selected);
 }
 
 .outline-list {
@@ -980,6 +1012,7 @@
 
 .outline button {
   border: none;
+  border-radius: var(--bildora-radius-sm);
   background: transparent;
   padding: 0 var(--bildora-space-1);
   text-align: left;
@@ -1015,10 +1048,6 @@
   align-items: center;
   gap: var(--bildora-space-1);
   padding: var(--bildora-space-1);
-  background: var(--bildora-surface-raised);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
-  box-shadow: var(--bildora-shadow-overlay);
 }
 
 .canvas-find input {
@@ -1039,14 +1068,14 @@
   right: var(--bildora-space-3);
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--bildora-space-half);
   height: 18px;
   padding: 0 var(--bildora-space-1);
   background: var(--bildora-surface-raised);
   font-size: var(--bildora-text-xs);
   color: var(--bildora-text-muted);
   border: 1px solid var(--bildora-border);
-  border-radius: 999px;
+  border-radius: var(--bildora-radius-pill);
 }
 
 .block-used-by:not(:disabled):hover {
@@ -1083,7 +1112,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: var(--bildora-space-half);
   min-width: 0;
 }
 
@@ -1094,12 +1123,14 @@
   font-weight: var(--bildora-weight-semibold);
   line-height: var(--bildora-line-tight);
   color: var(--bildora-text);
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .block-card-kind {
   max-width: 100%;
   padding: 1px var(--bildora-space-2);
-  border-radius: 999px;
+  border-radius: var(--bildora-radius-pill);
   background: var(--bildora-surface-hover);
   color: var(--bildora-text-muted);
   font-size: var(--bildora-text-xs);
@@ -1107,7 +1138,7 @@
 
 .block-card-actions {
   display: flex;
-  gap: 2px;
+  gap: var(--bildora-space-half);
   align-self: start;
 }
 
@@ -1115,42 +1146,11 @@
   position: sticky;
   top: calc(-1 * var(--bildora-space-3) + 62px);
   z-index: 2;
-  display: flex;
-  gap: 2px;
-  padding: 0 var(--bildora-space-2);
-  border-bottom: 1px solid var(--bildora-border);
-  background: var(--bildora-surface-panel);
-}
-
-.block-tabs button {
-  height: 30px;
-  padding: 0 var(--bildora-space-2);
-  border: none;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--bildora-text-muted);
-  font-size: var(--bildora-text-sm);
-  font-weight: var(--bildora-weight-medium);
-}
-
-.block-tabs button:hover {
-  color: var(--bildora-text);
-}
-
-.block-tabs button[aria-selected='true'] {
-  color: var(--bildora-text);
-  border-bottom-color: var(--bildora-accent);
 }
 
 .block-tab-panel {
   container-type: inline-size;
   padding-bottom: var(--bildora-space-4);
-}
-
-.block-tab-empty {
-  margin: 0;
-  padding: var(--bildora-space-4) var(--bildora-space-3);
 }
 
 .panel-section {
@@ -1171,11 +1171,6 @@
   border: none;
   border-radius: 0;
   background: transparent;
-  color: var(--bildora-text-muted);
-  font-size: var(--bildora-text-xs);
-  font-weight: var(--bildora-weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   text-align: left;
 }
 
@@ -1204,7 +1199,18 @@
   display: flex;
   flex-direction: column;
   gap: var(--bildora-space-3);
-  padding: 2px var(--bildora-space-3) var(--bildora-space-4);
+  padding: var(--bildora-space-half) var(--bildora-space-3) var(--bildora-space-4);
+}
+
+/* A button in the panel is as wide as its label, never the whole panel. */
+.panel-section-body > button,
+.panel-section-body > .state-badge {
+  align-self: flex-start;
+}
+
+/* The run view's panel reads as a short list of facts under the card. */
+.run-details {
+  gap: var(--bildora-space-2);
 }
 
 /* With room to spare, labels sit to the left of their fields. */
@@ -1223,6 +1229,11 @@
 
   .block-tab-panel .field:has(> .field-label) > :not(.field-label, .field-hint) {
     grid-column: 2;
+  }
+
+  /* A check sits under the fields, in their column, with its label beside it. */
+  .block-tab-panel .field.field-check {
+    padding-left: calc(104px + var(--bildora-space-2));
   }
 
   .block-tab-panel .value-field {
@@ -1250,10 +1261,6 @@
   width: max-content;
   max-width: min(260px, 100%);
   padding: var(--bildora-space-1) var(--bildora-space-2);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
-  background: var(--bildora-surface-raised);
-  box-shadow: var(--bildora-shadow-overlay);
   color: var(--bildora-text);
   font-size: var(--bildora-text-sm);
   font-weight: var(--bildora-weight-regular);
@@ -1360,7 +1367,7 @@
 
 .shared-value {
   display: grid;
-  gap: 2px;
+  gap: var(--bildora-space-half);
   min-width: 0;
 }
 
@@ -1405,33 +1412,12 @@
 
 .flow-side .block-help h3 {
   margin: var(--bildora-space-2) 0 0;
-  font-size: var(--bildora-text-xs);
-  font-weight: var(--bildora-weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--bildora-text-muted);
 }
 
+/* The rule an If reads, quoted under its explanation. */
 .block-help-rule {
-  padding: var(--bildora-space-2);
-  border-radius: var(--bildora-radius-md);
-  background: var(--bildora-surface-base);
-  border: 1px solid var(--bildora-border);
-}
-
-/* A block named in the panel, which a click selects on the canvas. */
-.link-button {
-  min-height: 0;
-  height: auto;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--bildora-accent);
-  cursor: pointer;
-}
-
-.link-button:hover {
-  text-decoration: underline;
+  padding-left: var(--bildora-space-3);
+  border-left: 2px solid var(--bildora-border);
 }
 
 /* In the run view, what a block is doing or why it failed, under it. */
@@ -1487,17 +1473,17 @@
   left: 0;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--bildora-space-1);
   white-space: nowrap;
-  font-size: var(--bildora-text-sm);
+  font-size: var(--bildora-text-xs);
   color: var(--bildora-text-muted);
   pointer-events: none;
 }
 
 .block-schedule .icon {
   flex: none;
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
 }
 
 .block-schedule.is-on .icon {
@@ -1505,33 +1491,11 @@
 }
 
 /* The Start block's schedule editor. */
-.segmented {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
-  overflow: hidden;
-}
-
-.segmented button {
-  border: 0;
-  border-radius: 0;
-  background: var(--bildora-surface-raised);
-}
-
-.segmented button + button {
-  border-left: 1px solid var(--bildora-border);
-}
-
-.segmented button[aria-pressed='true'] {
-  background: var(--bildora-surface-selected);
-  font-weight: var(--bildora-weight-semibold);
-}
-
-.schedule-days {
+/* The days of the week as one segmented row, each as wide as the others. */
+.segmented.schedule-days {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 3px;
+  width: 100%;
 }
 
 .schedule-days button {
@@ -1539,13 +1503,6 @@
   padding: 0;
   justify-content: center;
   font-size: var(--bildora-text-sm);
-}
-
-.schedule-days button[aria-pressed='true'] {
-  background: var(--bildora-accent);
-  border-color: transparent;
-  color: var(--bildora-on-accent);
-  font-weight: var(--bildora-weight-semibold);
 }
 
 .schedule-amount {
@@ -1562,33 +1519,17 @@
   flex: none;
 }
 
-/* The schedule's switch and status, above the Start block's sections. */
+/* The schedule's switch and status, above the Start block's sections, as a part of the panel. */
 .schedule-card {
   display: flex;
   flex-direction: column;
   gap: var(--bildora-space-2);
-  margin: var(--bildora-space-3);
   padding: var(--bildora-space-3);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
-  background: var(--bildora-surface-raised);
-  /* It appears above the control that shows it, so it eases in instead of jumping. */
-  animation: schedule-card-in var(--bildora-motion-normal) var(--bildora-ease);
-}
-
-.schedule-card:has(.switch[aria-checked='true']) {
-  border-color: color-mix(in oklch, var(--bildora-family-start) 45%, var(--bildora-border));
+  border-bottom: 1px solid var(--bildora-border);
 }
 
 .schedule-card > .field-hint {
   margin: 0;
-}
-
-@keyframes schedule-card-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
 }
 
 .schedule-switch {
@@ -1609,7 +1550,7 @@
   height: 20px;
   padding: 0;
   border: 1px solid var(--bildora-border);
-  border-radius: 999px;
+  border-radius: var(--bildora-radius-pill);
   background: var(--bildora-border);
 }
 
@@ -1622,7 +1563,7 @@
   height: 14px;
   border-radius: 50%;
   background: var(--bildora-surface-raised);
-  transition: left 0.12s ease-out;
+  transition: transform var(--bildora-motion-normal) var(--bildora-ease);
 }
 
 .switch[aria-checked='true'] {
@@ -1631,7 +1572,7 @@
 }
 
 .switch[aria-checked='true']::after {
-  left: 16px;
+  transform: translateX(14px);
 }
 
 /* A switch keeps its colors under the pointer; only its edge firms up. */
@@ -1660,10 +1601,6 @@
   display: grid;
   gap: var(--bildora-space-1);
   margin: 0;
-  padding: var(--bildora-space-2);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
-  background: var(--bildora-surface-base);
 }
 
 .schedule-times div {
@@ -1680,18 +1617,10 @@
   margin: 0;
 }
 
-.schedule-notice {
+.schedule-notice > div {
   display: grid;
   gap: var(--bildora-space-2);
   justify-items: start;
-  padding: var(--bildora-space-2);
-  border: 1px solid color-mix(in oklch, var(--bildora-status-warning) 45%, var(--bildora-border));
-  border-radius: var(--bildora-radius-md);
-  background: color-mix(in oklch, var(--bildora-status-warning) 9%, var(--bildora-surface-base));
-}
-
-.schedule-notice p {
-  margin: 0;
 }
 
 /* Beside the pointer while a drag is over what Shift would connect it to. */
@@ -1700,11 +1629,7 @@
   top: 0;
   left: 0;
   z-index: 20;
-  padding: 2px var(--bildora-space-2);
-  background: var(--bildora-surface-raised);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
-  box-shadow: var(--bildora-shadow-overlay);
+  padding: var(--bildora-space-half) var(--bildora-space-2);
   font-size: var(--bildora-text-xs);
   color: var(--bildora-text);
   white-space: nowrap;
