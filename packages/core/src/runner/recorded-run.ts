@@ -42,6 +42,12 @@ export interface RecordedRunOptions extends Pick<
 export interface RecordedToolRun extends ToolRun {
   readonly runId: string;
   readonly parameters: readonly RecordedParameter[];
+  /**
+   * What remained on the tool's console, as history keeps it: secrets hidden, and only its end when
+   * it was long. Settles with the run. Undefined for a tool with a window of its own, or when the
+   * text could not be kept.
+   */
+  readonly console?: Promise<string | undefined>;
 }
 
 function finishedRecord(result: RunResult, output: RenderedOutput | undefined): RunFinish {
@@ -168,6 +174,7 @@ export async function startRecordedRun(
 
   const redactor = createStreamRedactor(resolved.secrets);
   const run = startByLevel(expanded, options, resolved.values, recorder, redactor);
+  let kept: string | undefined;
   const result = run.result.then(async (ended) => {
     const rest = redactor.end();
     if (rest !== '') {
@@ -175,6 +182,7 @@ export async function startRecordedRun(
     }
     try {
       const output = await recorder?.finish(resolved.secrets);
+      kept = output?.text;
       history.finish(runId, finishedRecord(ended, output));
       history.prune(workspaceId, toolId, historyRunLimit);
     } catch {
@@ -187,6 +195,7 @@ export async function startRecordedRun(
     runId,
     parameters: resolved.recorded,
     result,
+    console: result.then(() => kept),
     cancel: () => {
       run.cancel();
     },

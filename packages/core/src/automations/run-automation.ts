@@ -714,16 +714,16 @@ export function startAutomationRun(options: AutomationRunOptions): AutomationRun
   function handedBack(frame: Frame): OutputTree {
     return {
       outputs: new Map(
-        [...frame.outputs].map(([id, left]) => {
+        [...frame.outputs].map(([id, left]): [string, ReadonlyMap<string, OutputValue>] => {
           const secret = secretFields.get(id);
           if (secret === undefined || secret.size === 0) return [id, left];
           return [
             id,
             new Map(
-              [...left].map(([name, output]) => [
+              [...left].map(([name, output]): [string, OutputValue] => [
                 name,
                 {
-                  value: output.value,
+                  ...output,
                   ...(output.fields === undefined
                     ? {}
                     : {

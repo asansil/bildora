@@ -431,10 +431,19 @@ export function linkCycleProblems(
 
 /** What a block left for later blocks to read, by output. */
 export interface OutputValue {
-  /** A path or text, or for a JSON output the file it read. */
+  /**
+   * A path or text, or for a JSON, CSV or `key=value` output the file it read. Empty for values
+   * read from the console, which have no file.
+   */
   readonly value: RuntimeValue;
-  /** The fields of a JSON output, secret ones included, which only history leaves out. */
+  /**
+   * The fields of a JSON output, secret ones included, which only history leaves out; the columns
+   * of a CSV output, each a list of texts; the keys of a `key=value` output; the values read from
+   * the console.
+   */
   readonly fields?: ReadonlyMap<string, RuntimeValue>;
+  /** The rows of a CSV output, each with its typed values by column, for a For to go through. */
+  readonly rows?: readonly ReadonlyMap<string, RuntimeValue>[];
 }
 
 /** The round a loop is in, as the blocks inside it read it. */

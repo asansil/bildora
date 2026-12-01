@@ -1,16 +1,25 @@
 /**
  * What a tool leaves for later blocks: the values of the parameters it declares as outputs, the paths
- * it writes to, and the fields of the JSON files it writes. JSON files are read once the tool ends.
+ * it writes to, the values in the JSON, CSV and `key=value` files it writes, and values it prints in
+ * its console. Files and console are read once the tool ends.
  */
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, normalize, resolve } from 'node:path';
 import { replaceParameterReferences } from '@bildora/protocol';
-import type { RuntimeValue, ToolJsonOutput, ToolOutputField } from '@bildora/protocol';
+import type {
+  RuntimeValue,
+  ToolConsoleOutput,
+  ToolJsonOutput,
+  ToolOutput,
+  ToolOutputField,
+  ToolParamOutput,
+} from '@bildora/protocol';
 import type { RegisteredTool } from '../registry/tool-registry.js';
 import { expandPath } from '../runner/expand-paths.js';
 import type { PathVariables } from '../runner/expand-paths.js';
 import type { RecordedToolRun } from '../runner/recorded-run.js';
 import type { OutputValue } from './automation-values.js';
+import { FormatError, readConsoleValues, readCsv, readKeyValues } from './output-formats.js';
 
 /** Bytes a JSON output may hold. A larger file fails its block rather than filling memory. */
 export const JSON_OUTPUT_BYTE_LIMIT = 1024 * 1024;
@@ -70,19 +79,35 @@ function fieldValue(field: ToolOutputField, value: unknown, output: string): Run
   }
 }
 
-async function readJsonOutput(output: ToolJsonOutput, path: string): Promise<OutputValue> {
+/** Reads the file of an output, which must be there and within the size limit. */
+async function readOutputFile(name: string, path: string): Promise<string> {
   let size: number;
   try {
     size = (await stat(path)).size;
   } catch {
-    throw new OutputError(`The tool did not write output "${output.name}" to ${path}`);
+    throw new OutputError(`The tool did not write output "${name}" to ${path}`);
   }
   if (size > JSON_OUTPUT_BYTE_LIMIT) {
-    throw new OutputError(`Output "${output.name}" is larger than 1 MiB`);
+    throw new OutputError(`Output "${name}" is larger than 1 MiB`);
   }
+  return readFile(path, 'utf8');
+}
+
+/** Runs a reader of a text format, naming the output in what it reports. */
+function readFormat<Read>(name: string, read: () => Read): Read {
+  try {
+    return read();
+  } catch (error) {
+    if (!(error instanceof FormatError)) throw error;
+    throw new OutputError(`Output "${name}": ${error.message}`);
+  }
+}
+
+async function readJsonOutput(output: ToolJsonOutput, path: string): Promise<OutputValue> {
+  const text = await readOutputFile(output.name, path);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(await readFile(path, 'utf8'));
+    parsed = JSON.parse(text);
   } catch {
     throw new OutputError(`Output "${output.name}" is not valid JSON`);
   }
@@ -125,25 +150,47 @@ export async function readToolOutputs(
       }
       continue;
     }
-    if (!('path' in output) && !('json' in output)) {
-      // CSV, key=value and console results are not read yet.
+    if ('console' in output) {
+      const text = await run.console;
+      if (text === undefined) {
+        throw new OutputError(
+          `Output "${output.name}" needs the tool's console, which was not kept`,
+        );
+      }
+      const fields = readFormat(output.name, () => readConsoleValues(text, output.console));
+      outputs.set(output.name, { value: '', fields });
       continue;
     }
     let path: string;
     try {
-      path = outputPath(tool, 'path' in output ? output.path : output.json, run, variables);
+      path = outputPath(tool, fileOf(output), run, variables);
     } catch {
-      if ('json' in output) {
-        throw new OutputError(`Output "${output.name}" needs a path variable with no value here`);
-      }
-      continue;
+      if ('path' in output) continue;
+      throw new OutputError(`Output "${output.name}" needs a path variable with no value here`);
     }
-    outputs.set(
-      output.name,
-      'json' in output ? await readJsonOutput(output, path) : { value: path },
-    );
+    if ('path' in output) {
+      outputs.set(output.name, { value: path });
+    } else if ('json' in output) {
+      outputs.set(output.name, await readJsonOutput(output, path));
+    } else if ('csv' in output) {
+      const text = await readOutputFile(output.name, path);
+      const { columns, rows } = readFormat(output.name, () => readCsv(text, output));
+      outputs.set(output.name, { value: path, fields: columns, rows });
+    } else {
+      const text = await readOutputFile(output.name, path);
+      const fields = readFormat(output.name, () => readKeyValues(text, output.keys));
+      outputs.set(output.name, { value: path, fields });
+    }
   }
   return outputs;
+}
+
+/** The path an output names: the file it reads, or for a `path` output the path itself. */
+function fileOf(output: Exclude<ToolOutput, ToolParamOutput | ToolConsoleOutput>): string {
+  if ('path' in output) return output.path;
+  if ('json' in output) return output.json;
+  if ('csv' in output) return output.csv;
+  return output.keyValue;
 }
 
 /** The secret fields of a tool's outputs, as `output.field`, which history leaves out. */
