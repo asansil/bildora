@@ -25,8 +25,7 @@ import {
   updateToolDetails,
   workspaceScope,
 } from '@bildora/core';
-import { outputKind } from '@bildora/protocol';
-import type { ToolJsonOutput, ToolParamOutput, ToolPathOutput } from '@bildora/protocol';
+import { outputOwnType, outputParts } from '@bildora/protocol';
 import type {
   Detection,
   InstallScope,
@@ -53,34 +52,36 @@ import type {
 
 type DeclaredManifest = Extract<RegisteredTool['manifest'], { level: 1 }>;
 type DeclaredParameter = DeclaredManifest['parameters'][number];
-type ReadOutput = ToolParamOutput | ToolPathOutput | ToolJsonOutput;
-
-/** The outputs core reads after a run. CSV, key=value and console results are not read yet. */
-function readOutputs(manifest: DeclaredManifest): ReadOutput[] {
-  return manifest.outputs.filter((output): output is ReadOutput =>
-    ['param', 'path', 'json'].includes(outputKind(output)),
-  );
-}
 
 /** An output with what it holds, so that the canvas can check what reads it. */
-function viewOfOutput(output: ReadOutput, parameters: readonly DeclaredParameter[]): OutputView {
+function viewOfOutput(
+  output: DeclaredManifest['outputs'][number],
+  parameters: readonly DeclaredParameter[],
+): OutputView {
   const { name, description } = output;
-  const base = { name, ...(description === undefined ? {} : { description }) };
-  if ('json' in output) {
-    return {
-      ...base,
-      type: 'path',
-      fields: output.fields.map((field) => ({
-        name: field.name,
-        type: field.type,
-        ...(field.description === undefined ? {} : { description: field.description }),
-        ...(field.secret ? { secret: true as const } : {}),
-      })),
-    };
-  }
-  if ('path' in output) return { ...base, type: 'path' };
-  const parameter = parameters.find(({ name: candidate }) => candidate === output.param);
-  return { ...base, type: parameter?.type === 'path' ? 'path' : 'text' };
+  const type = outputOwnType(output, parameters);
+  const fields = outputParts(output).map((part) => ({
+    name: part.name,
+    type: part.type,
+    ...(part.description === undefined ? {} : { description: part.description }),
+    ...(part.secret ? { secret: true as const } : {}),
+  }));
+  return {
+    name,
+    ...(description === undefined ? {} : { description }),
+    ...(type === undefined ? {} : { type }),
+    ...('path' in output && output.pick === 'folder' ? { pick: 'folder' as const } : {}),
+    ...(fields.length === 0 ? {} : { fields }),
+    ...('csv' in output
+      ? {
+          columns: output.columns.map((column) => ({
+            name: column.name,
+            type: column.type,
+            ...(column.description === undefined ? {} : { description: column.description }),
+          })),
+        }
+      : {}),
+  };
 }
 
 function deliveryOf(parameter: DeclaredParameter): ParameterView['delivery'] {
@@ -106,6 +107,7 @@ export function viewOfParameter(parameter: DeclaredParameter): ParameterView {
       ? { extensions: parameter.extensions }
       : {}),
     ...(type === 'string' && parameter.secret ? { secret: true } : {}),
+    ...(parameter.offer === false ? { offer: false as const } : {}),
   };
 }
 
@@ -130,8 +132,8 @@ async function viewOfTool(tool: RegisteredTool, pathVariables: PathVariables): P
       ? {}
       : {
           parameters: manifest.parameters.map(viewOfParameter),
-          outputs: readOutputs(manifest).map((output) => output.name),
-          outputDetails: readOutputs(manifest).map((output) =>
+          outputs: manifest.outputs.map((output) => output.name),
+          outputDetails: manifest.outputs.map((output) =>
             viewOfOutput(output, manifest.parameters),
           ),
           ...(manifest.stdin === undefined ? {} : { hasScript: true as const }),

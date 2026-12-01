@@ -39,6 +39,7 @@ import type {
 import { t } from '../../../shared/i18n/translate.js';
 import type {
   OutputFieldView,
+  OutputView,
   ParameterView,
   ProfileView,
   ToolView,
@@ -85,7 +86,43 @@ export function loopValueType(loop: AutomationBlock | undefined, value: LoopValu
       return 'path';
     case 'count':
       return 'integer';
+    case 'rows':
+      // A row as a whole reads as its text; its columns are read on their own.
+      return 'text';
   }
+}
+
+/** Whether a block is a For through the rows of a CSV result. */
+export function throughRows(block: AutomationBlock | undefined): boolean {
+  return block?.type === 'for' && block.items.kind === 'rows';
+}
+
+/** The columns of the CSV result a For goes through, when its rows name one. */
+export function rowColumnsOf(
+  context: ValueContext,
+  loop: AutomationBlock | undefined,
+): readonly OutputFieldView[] | undefined {
+  if (loop?.type !== 'for' || loop.items.kind !== 'rows') return undefined;
+  const [target] = targetsOf(loop.items.rows.expression);
+  if (target?.target.kind !== 'output' || target.target.field !== undefined) return undefined;
+  const { block, output } = target.target;
+  return toolOfBlock(context, block)?.outputDetails?.find(({ name }) => name === output)?.columns;
+}
+
+/**
+ * What a loop's round holds, and for a loop through rows, a column of its row. Undefined when the
+ * name reads nothing there: a row as a whole, or a column it does not have.
+ */
+function roundType(
+  context: ValueContext,
+  loop: AutomationBlock | undefined,
+  value: LoopValue,
+  column: string | undefined,
+): ValueType | undefined {
+  const throughRows = loop?.type === 'for' && loop.items.kind === 'rows' && value === 'item';
+  if (!throughRows) return column === undefined ? loopValueType(loop, value) : undefined;
+  const found = rowColumnsOf(context, loop)?.find(({ name }) => name === column);
+  return found === undefined ? undefined : FIELD_TYPES[found.type];
 }
 
 /**
@@ -116,20 +153,16 @@ function calledOutputs(
     const each = readableAs(called.blocks, end, block.id, []);
     if (each === undefined) return [];
     const tool = context.tools.find(({ id }) => id === block.tool);
-    return (tool?.outputDetails ?? []).flatMap((output) => [
-      {
-        block: block.id,
-        output: output.name,
-        type: each === 'list' ? ('list' as const) : output.type,
-      },
-      ...(output.fields ?? [])
-        .filter(({ secret }) => secret !== true)
-        .map((field) => ({
+    // Read through a call by name only, so a count of rows, which is worked out, is left out.
+    return (tool?.outputDetails ?? []).flatMap((output) =>
+      readsOfOutput(output, output.name)
+        .filter(({ expression }) => !expression.startsWith('length('))
+        .map(({ expression, type }) => ({
           block: block.id,
-          output: `${output.name}.${field.name}`,
-          type: each === 'list' ? ('list' as const) : FIELD_TYPES[field.type],
+          output: expression,
+          type: each === 'list' ? ('list' as const) : type,
         })),
-    ]);
+    );
   });
 }
 
@@ -143,7 +176,9 @@ export function linkableParameters(
   context: ValueContext,
   blockId: string,
 ): readonly ParameterView[] {
-  return (toolOfBlock(context, blockId)?.parameters ?? []).filter(({ secret }) => secret !== true);
+  return (toolOfBlock(context, blockId)?.parameters ?? []).filter(
+    ({ secret, offer }) => secret !== true && offer !== false,
+  );
 }
 
 export function inputsOfFlow(
@@ -241,6 +276,8 @@ export interface ValueChoice {
   readonly field?: string;
   /** For a rule, that it reads how the block ended or the exit code it left. */
   readonly reads?: 'result' | 'exit-code';
+  /** Set on a CSV result itself, read once, whose rows a For can go through. */
+  readonly rows?: true;
   /** Whether it fits where it would go. A value that does not fit is offered disabled. */
   readonly fits: boolean;
 }
@@ -259,6 +296,59 @@ const FIELD_TYPES: Readonly<Record<OutputFieldView['type'], ValueType>> = {
   boolean: 'boolean',
   list: 'list',
 };
+
+/** One value later blocks can read of an output. */
+interface OutputRead {
+  readonly label: string;
+  readonly expression: string;
+  readonly type: ValueType;
+  /** For a value inside the output, its own name, shown under the output. */
+  readonly field?: string;
+  /** Set when the output names a folder. */
+  readonly pick?: PathPick;
+  /** Set on a CSV output itself, which a For can go through. */
+  readonly rows?: true;
+}
+
+/**
+ * What later blocks can read of an output, in the order the menu shows it: the output itself, the
+ * number of rows of a CSV, then each field, column, key or console value that is not secret.
+ */
+function readsOfOutput(output: OutputView, base: string): OutputRead[] {
+  const fields = (output.fields ?? []).filter(({ secret }) => secret !== true);
+  const [firstColumn] = fields;
+  const rowCount = t('canvas.rowCount');
+  const isCsv = output.columns !== undefined;
+  return [
+    ...(output.type === undefined
+      ? []
+      : [
+          {
+            label: output.name,
+            expression: base,
+            type: output.type,
+            ...(output.pick === undefined ? {} : { pick: output.pick }),
+            ...(isCsv ? { rows: true as const } : {}),
+          },
+        ]),
+    ...(isCsv && firstColumn !== undefined
+      ? [
+          {
+            label: `${output.name} › ${rowCount}`,
+            expression: `length(${base}.${firstColumn.name})`,
+            type: 'integer' as const,
+            field: rowCount,
+          },
+        ]
+      : []),
+    ...fields.map((field) => ({
+      label: `${output.name} › ${field.name}`,
+      expression: `${base}.${field.name}`,
+      type: FIELD_TYPES[field.type],
+      field: field.name,
+    })),
+  ];
+}
 
 /** A path names a file unless it says otherwise, as Browse does. */
 function pathPick(type: ValueType, pick: PathPick | undefined): { pick?: PathPick } {
@@ -306,21 +396,41 @@ export function valueChoices(
   const loops = readerLoops(context.blocks, blockId);
   const byId = new Map(context.blocks.map((block) => [block.id, block]));
   // The nearest loop reads as `loop`, and the others around it by their names.
-  const loopValues = loops.flatMap((loop, depth): ValueChoice[] =>
-    (['item', 'index', 'folder'] as const).map((value) => {
-      const type = loopValueType(byId.get(loop), value);
+  const loopValues = loops.flatMap((loop, depth): ValueChoice[] => {
+    const prefix = depth === 0 ? 'loop' : loop;
+    // A loop through rows offers each column of its row in place of the row as a whole.
+    const columns = rowColumnsOf(context, byId.get(loop));
+    const ofRow = (columns ?? []).map((column): ValueChoice => {
+      const type = FIELD_TYPES[column.type];
       return {
         group: 'loop',
         block: loop,
-        label: t(`canvas.loopValue.${value}`),
-        expression: depth === 0 ? `loop.${value}` : `${loop}.${value}`,
+        label: `${t('canvas.loopValue.item')} › ${column.name}`,
+        expression: `${prefix}.item.${column.name}`,
         type,
-        // A folder loop goes through files, in the round's folder.
-        ...pathPick(type, value === 'folder' ? 'folder' : 'file'),
+        field: column.name,
+        ...pathPick(type, undefined),
         fits: fits(type),
       };
-    }),
-  );
+    });
+    const values = (['item', 'index', 'folder'] as const).flatMap((value): ValueChoice[] => {
+      if (value === 'item' && throughRows(byId.get(loop))) return ofRow;
+      const type = loopValueType(byId.get(loop), value);
+      return [
+        {
+          group: 'loop',
+          block: loop,
+          label: t(`canvas.loopValue.${value}`),
+          expression: `${prefix}.${value}`,
+          type,
+          // A folder loop goes through files, in the round's folder.
+          ...pathPick(type, value === 'folder' ? 'folder' : 'file'),
+          fits: fits(type),
+        },
+      ];
+    });
+    return values;
+  });
   /** A result, read as a list after the loops it repeats in. */
   const result = (
     block: string,
@@ -374,23 +484,18 @@ export function valueChoices(
     }
     if (block.type !== 'run') return [];
     const tool = toolOfBlock(context, block.id);
-    return (tool?.outputDetails ?? []).flatMap((output) => {
-      const base = `steps.${block.id}.outputs.${output.name}`;
-      const whole = result(block.id, output.name, base, output.type, each);
-      const fields = (output.fields ?? [])
-        .filter(({ secret }) => secret !== true)
-        .map((field) =>
-          result(
-            block.id,
-            `${output.name} › ${field.name}`,
-            `${base}.${field.name}`,
-            FIELD_TYPES[field.type],
-            each,
-            field.name,
-          ),
-        );
-      return [whole, ...fields];
-    });
+    return (tool?.outputDetails ?? []).flatMap((output) =>
+      readsOfOutput(output, `steps.${block.id}.outputs.${output.name}`).map((read) => {
+        const choice = result(block.id, read.label, read.expression, read.type, each, read.field);
+        // A folder, or rows to go through, only when there is one, not one per round.
+        if (each === 'list') return choice;
+        return {
+          ...choice,
+          ...(read.pick === undefined ? {} : { pick: read.pick }),
+          ...(read.rows === undefined ? {} : { rows: read.rows }),
+        };
+      }),
+    );
   });
   const settings = context.blocks.flatMap((block): ValueChoice[] =>
     block.type !== 'run' || block.id === blockId
@@ -493,8 +598,11 @@ export function expressionType(
               if (!loops.includes(linked.id)) throw unknown(name);
               const value = target.parameter;
               if (value !== 'item' && value !== 'index' && value !== 'folder') throw unknown(name);
-              return loopValueType(linked, value);
+              const type = roundType(context, linked, value, target.column);
+              if (type === undefined) throw unknown(name);
+              return type;
             }
+            if (target.column !== undefined) throw unknown(name);
             const parameter = linkableParameters(context, target.block).find(
               ({ name: candidate }) => candidate === target.parameter,
             );
@@ -534,7 +642,10 @@ export function expressionType(
               ({ name: n }) => n === target.output,
             );
             if (output === undefined) throw unknown(name);
-            if (target.field === undefined) return asList(output.type);
+            if (target.field === undefined) {
+              if (output.type === undefined) throw unknown(name);
+              return asList(output.type);
+            }
             const field = output.fields?.find(({ name: n }) => n === target.field);
             if (field === undefined) throw unknown(name);
             return asList(FIELD_TYPES[field.type]);
@@ -550,10 +661,14 @@ export function expressionType(
           case 'loop': {
             const [nearest] = loops;
             if (nearest === undefined) throw unknown(name);
-            return loopValueType(
+            const type = roundType(
+              context,
               context.blocks.find(({ id }) => id === nearest),
               target.value,
+              target.column,
             );
+            if (type === undefined) throw unknown(name);
+            return type;
           }
           default:
             return 'path';
@@ -641,19 +756,11 @@ export function sharedValues(context: ValueContext, blockId: string): readonly S
         }));
   }
   if (block?.type !== 'run') return [];
-  const results = (toolOfBlock(context, blockId)?.outputDetails ?? []).flatMap((output) => {
-    const base = `steps.${blockId}.outputs.${output.name}`;
-    return [
-      { label: output.name, expression: base, type: output.type },
-      ...(output.fields ?? [])
-        .filter(({ secret }) => secret !== true)
-        .map((field) => ({
-          label: `${output.name} › ${field.name}`,
-          expression: `${base}.${field.name}`,
-          type: FIELD_TYPES[field.type],
-        })),
-    ];
-  });
+  const results = (toolOfBlock(context, blockId)?.outputDetails ?? []).flatMap((output) =>
+    readsOfOutput(output, `steps.${blockId}.outputs.${output.name}`).map(
+      ({ label, expression, type }) => ({ label, expression, type }),
+    ),
+  );
   const settings = linkableParameters(context, blockId).map((parameter) => ({
     label: parameter.label,
     expression: `${blockId}.${parameter.name}`,

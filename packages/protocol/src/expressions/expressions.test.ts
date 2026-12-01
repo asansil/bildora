@@ -341,6 +341,20 @@ describe('names', () => {
     expect(() => targetOf(nameOf('convert.file.more'))).toThrow(/convert.file/);
     expect(targetOf(nameOf('loop.item'))).toEqual({ kind: 'loop', value: 'item' });
     expect(() => targetOf(nameOf('loop.rounds'))).toThrow(/loop.index/);
+    // A column of the row a loop through rows is on.
+    expect(targetOf(nameOf('loop.item.size'))).toEqual({
+      kind: 'loop',
+      value: 'item',
+      column: 'size',
+    });
+    expect(targetOf(nameOf('For1.item.size'))).toEqual({
+      kind: 'link',
+      block: 'For1',
+      parameter: 'item',
+      column: 'size',
+    });
+    expect(() => targetOf(nameOf('loop.index.size'))).toThrow(/loop.index/);
+    expect(renameInExpression('For1.item.size + 1', () => 'For2')).toBe('For2.item.size + 1');
     expect(targetOf(nameOf('steps.Report1.Extract1.outputs.result.total'))).toEqual({
       kind: 'output',
       block: 'Report1',

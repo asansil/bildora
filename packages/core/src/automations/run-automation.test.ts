@@ -1168,6 +1168,64 @@ describe('startAutomationRun', () => {
       expect(stepOf(record?.steps, 'a')?.outputs).toEqual(outputs);
     });
 
+    it('goes through the rows of a CSV result, one round per row, each column by type', async () => {
+      script = [COMPLETED, COMPLETED, COMPLETED, COMPLETED];
+      const rowsFile = join(dataDir, 'rows.csv');
+      await writeFile(rowsFile, 'File name;size\na.txt;10\nb.txt;20\n');
+      const withCsv = (id: string) =>
+        tool(id, {
+          outputs: [
+            {
+              name: 'rows',
+              csv: rowsFile,
+              columns: [
+                { name: 'file', type: 'path', heading: 'File name' },
+                { name: 'size', type: 'integer' },
+              ],
+            },
+          ],
+        });
+      const automation = automationSchema.parse({
+        schemaVersion: 2,
+        id: 'flow',
+        name: 'Flow',
+        blocks: [
+          { id: 'start', type: 'start' },
+          block('a'),
+          {
+            id: 'For1',
+            type: 'for',
+            items: { kind: 'rows', rows: link('steps.a.outputs.rows') },
+          },
+          {
+            ...block('each', { note: link('loop.item.file + ":" + text(loop.item.size * 2)') }),
+            loop: 'For1',
+          },
+          block('after', { note: link('text(length(steps.a.outputs.rows.size))') }),
+        ],
+        connections: [
+          { from: 'start', to: 'a' },
+          { from: 'a', to: 'For1' },
+          { from: 'For1', output: 'body', to: 'each' },
+          { from: 'For1', to: 'after' },
+        ],
+      });
+      const running = start(automation, { findTool: (id) => Promise.resolve(withCsv(id)) });
+      const result = await running.result;
+      expect(result.status).toBe('completed');
+      expect(started.map(({ values }) => values)).toEqual([
+        {},
+        { note: 'a.txt:20' },
+        { note: 'b.txt:40' },
+        { note: '2' },
+      ]);
+      // Each round's item is its row, which a test can repeat the round from.
+      expect(stepOf(running.view().steps, 'For1')?.items).toEqual([
+        '{"file":"a.txt","size":10}',
+        '{"file":"b.txt","size":20}',
+      ]);
+    });
+
     it('fails the block when its JSON output is missing or does not fit', async () => {
       const automation = flow([block('a')]);
       script = [COMPLETED];

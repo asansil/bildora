@@ -558,6 +558,9 @@ export const en = {
   'problem.link-secret': '"{label}" follows "{parameter}" of {source}, which is secret.',
   'problem.link-secret.fix':
     'Secrets are not shared between blocks. Choose a configuration that holds it in each block.',
+  'problem.link-not-offered':
+    '"{label}" follows "{parameter}" of {source}, which that tool keeps to itself.',
+  'problem.link-not-offered.fix': 'Give it a value of its own, or link it to another setting.',
   'problem.link-cycle': '"{label}" follows values that lead back to itself: {reference}.',
   'problem.link-cycle.fix': 'Give one of those values a value of its own.',
   'problem.output-from-disabled':
@@ -576,6 +579,15 @@ export const en = {
   'problem.output-field-unknown.fix': 'Choose the value again from the list of earlier results.',
   'problem.output-field-secret': '"{label}" uses "{field}" of {source}, which is secret.',
   'problem.output-field-secret.fix': 'Secret results cannot be passed to other blocks.',
+  'problem.row-column-needed':
+    '"{label}" uses the whole row of {loop}, but a row is read one column at a time.',
+  'problem.row-column-needed.fix': "Choose one of the row's columns from the loop's values.",
+  'problem.row-column-unknown':
+    '"{label}" uses the column "{field}" of a row of {loop}, which its rows do not have.',
+  'problem.row-column-unknown.fix': "Choose one of the row's columns from the loop's values.",
+  'problem.output-needs-field':
+    '"{label}" uses the result "{output}" of {source} as a whole, but it only holds values read from the console.',
+  'problem.output-needs-field.fix': 'Choose one of its values from the list of earlier results.',
 
   'canvas.namePlaceholder': 'Name this automation',
   'canvas.descriptionPlaceholder': 'What it does, in a few words',
@@ -809,8 +821,12 @@ export const en = {
   'canvas.loopKindCount': 'A number of times',
   'canvas.loopKindList': 'Each item of a list',
   'canvas.loopKindFolder': 'Each file of a folder',
+  'canvas.loopKindRows': 'Each row of a result',
   'canvas.loopTimes': 'Times',
   'canvas.loopItemsList': 'List',
+  'canvas.loopItemsRows': 'Rows of',
+  'canvas.loopRowsNone':
+    'No earlier block leaves rows. A tool gives rows from a CSV file it writes.',
   'canvas.loopItemsFolder': 'Folder',
   'canvas.browseFolder': 'Choose a folder',
   'canvas.loopPattern': 'Files matching',
@@ -843,6 +859,7 @@ export const en = {
   'canvas.loopValue.index': 'Round number',
   'canvas.loopValue.folder': 'Round folder',
   'canvas.loopRounds': 'Rounds run',
+  'canvas.rowCount': 'Number of rows',
   'canvas.linkLoops': 'Loops',
   'canvas.eachRound': '{label}, each round',
   'canvas.portBodyPurpose': 'Starts the blocks it repeats, once per round',
@@ -854,6 +871,7 @@ export const en = {
   'canvas.headerOnce': 'Repeat {count} time',
   'canvas.headerCount': 'Repeat {count} times',
   'canvas.headerList': 'For each item in {list}',
+  'canvas.headerRows': 'For each row of {rows}',
   'canvas.headerFolder': 'For each file in {folder}',
   'canvas.headerFolderPattern': 'For each file in {folder} matching {pattern}',
   'canvas.headerWhile': 'While {condition}, at most {max}',

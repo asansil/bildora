@@ -22,10 +22,13 @@ export {
   isOfferedParameter,
   isValidIdentifier,
   outputKind,
+  outputOwnType,
+  outputParts,
   toolManifestSchema,
 } from './manifest.js';
 export type {
   CsvSeparator,
+  OutputPart,
   PathPick,
   Permission,
   ToolCommand,

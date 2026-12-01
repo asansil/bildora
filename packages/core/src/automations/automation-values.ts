@@ -11,6 +11,8 @@ import {
   fitsParameter,
   isExpressionValue,
   isLoopType,
+  outputOwnType,
+  outputParts,
   isLoopValue,
   linkCycles,
   loopChain,
@@ -31,9 +33,11 @@ import type {
   LiteralValue,
   LoopValue,
   NameNode,
+  NameTarget,
   ParameterKind,
   RuntimeValue,
   Span,
+  ToolCsvColumn,
   ToolOutputFieldType,
   ToolParameter,
   ValueType,
@@ -146,6 +150,9 @@ export function loopValueType(loop: AutomationBlock | undefined, value: LoopValu
       return 'path';
     case 'count':
       return 'integer';
+    case 'rows':
+      // A row as a whole reads as its text; its columns are read on their own.
+      return 'text';
   }
 }
 
@@ -222,20 +229,41 @@ function nameTypes(context: ValueContext, certain: Guarantee, label: string, rea
     const declared = manifest.outputs.find(({ name: n }) => n === output);
     if (declared === undefined) throw problem(name, 'reference-output-unknown', params);
     if (!isCertain) throw uncertain();
-    if (!('json' in declared)) {
-      if (field !== undefined) throw problem(name, 'output-field-unknown', params);
-      if ('path' in declared) return each('path');
-      // CSV, key=value and console results are not read yet.
-      if (!('param' in declared)) throw problem(name, 'reference-output-unknown', params);
-      const parameter = manifest.parameters.find(({ name: n }) => n === declared.param);
-      return each(parameter?.type === 'path' ? 'path' : 'text');
+    if (field === undefined) {
+      // The output itself: a path, the file the tool wrote, or a parameter's value.
+      const own = outputOwnType(declared, manifest.parameters);
+      if (own === undefined) throw problem(name, 'output-needs-field', params);
+      return each(own);
     }
-    // The output itself is the file the tool wrote.
-    if (field === undefined) return each('path');
-    const declaredField = declared.fields.find(({ name: n }) => n === field);
-    if (declaredField === undefined) throw problem(name, 'output-field-unknown', params);
-    if (declaredField.secret) throw problem(name, 'output-field-secret', params);
-    return each(FIELD_TYPES[declaredField.type]);
+    const part = outputParts(declared).find(({ name: n }) => n === field);
+    if (part === undefined) throw problem(name, 'output-field-unknown', params);
+    if (part.secret) throw problem(name, 'output-field-secret', params);
+    return each(FIELD_TYPES[part.type]);
+  };
+
+  /** What a loop's round holds, and for a loop through rows, a column of its row. */
+  const roundType = (
+    name: NameNode,
+    loop: AutomationBlock | undefined,
+    value: LoopValue,
+    column: string | undefined,
+  ): ValueType => {
+    const id = loop?.id ?? '';
+    const throughRows = loop?.type === 'for' && loop.items.kind === 'rows' && value === 'item';
+    if (!throughRows) {
+      if (column !== undefined)
+        throw problem(name, 'row-column-unknown', { loop: id, field: column });
+      return loopValueType(loop, value);
+    }
+    if (column === undefined) throw problem(name, 'row-column-needed', { loop: id });
+    // A For whose rows name no CSV result is reported on the For itself.
+    const source = rowsSourceOf(context, loop);
+    if (source === undefined) throw silent(name);
+    const declared = source.columns.find(({ name: n }) => n === column);
+    if (declared === undefined) {
+      throw problem(name, 'row-column-unknown', { loop: id, field: column });
+    }
+    return FIELD_TYPES[declared.type];
   };
 
   const { automation, tools } = context;
@@ -259,7 +287,13 @@ function nameTypes(context: ValueContext, certain: Guarantee, label: string, rea
                 field: target.parameter,
               });
             }
-            return loopValueType(source, target.parameter);
+            return roundType(name, source, target.parameter, target.column);
+          }
+          if (target.column !== undefined) {
+            throw problem(name, 'link-parameter-missing', {
+              source: source.id,
+              parameter: `${target.parameter}.${target.column}`,
+            });
           }
           if (source.type !== 'run') throw problem(name, 'link-not-run', { source: source.id });
           const tool = tools.get(source.id);
@@ -268,6 +302,7 @@ function nameTypes(context: ValueContext, certain: Guarantee, label: string, rea
           const params = { source: source.id, parameter: target.parameter };
           if (parameter === undefined) throw problem(name, 'link-parameter-missing', params);
           if (isSecretParameter(parameter)) throw problem(name, 'link-secret', params);
+          if (parameter.offer === false) throw problem(name, 'link-not-offered', params);
           return typeOfParameter(parameter.type);
         }
         case 'input': {
@@ -318,9 +353,11 @@ function nameTypes(context: ValueContext, certain: Guarantee, label: string, rea
         case 'loop': {
           const [nearest] = reader.loops;
           if (nearest === undefined) throw problem(name, 'loop-outside', {});
-          return loopValueType(
+          return roundType(
+            name,
             automation.blocks.find(({ id }) => id === nearest),
             target.value,
+            target.column,
           );
         }
         case 'run-folder':
@@ -449,10 +486,64 @@ export interface OutputValue {
 /** The round a loop is in, as the blocks inside it read it. */
 export interface LoopRound {
   readonly loop: string;
+  /** For a loop through rows, the row written as JSON, as history shows it. */
   readonly item: RuntimeValue;
   /** From 1. */
   readonly index: number;
   readonly folder: string;
+  /** For a loop through the rows of a CSV, the round's row, its values by column. */
+  readonly row?: ReadonlyMap<string, RuntimeValue>;
+}
+
+/** Whether a block is a For through the rows of a CSV result. */
+export function throughRows(block: AutomationBlock | undefined): boolean {
+  return block?.type === 'for' && block.items.kind === 'rows';
+}
+
+/** A row as one text, a JSON object, which history keeps as the round's item. */
+export function rowText(row: ReadonlyMap<string, RuntimeValue>): string {
+  return JSON.stringify(Object.fromEntries(row));
+}
+
+/** A row back from its text, or undefined when the text is not one. */
+export function rowOfText(text: RuntimeValue): ReadonlyMap<string, RuntimeValue> | undefined {
+  if (typeof text !== 'string') return undefined;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined;
+    return new Map(Object.entries(parsed as Record<string, RuntimeValue>));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The CSV result a For goes through, when its rows name one as `steps.<block>.outputs.<result>`:
+ * the block, the result and its columns.
+ */
+export function rowsSourceOf(
+  context: ValueContext,
+  loop: AutomationBlock | undefined,
+):
+  | { readonly block: string; readonly output: string; readonly columns: readonly ToolCsvColumn[] }
+  | undefined {
+  if (loop?.type !== 'for' || loop.items.kind !== 'rows') return undefined;
+  const tree = parseCached(loop.items.rows.expression);
+  if (tree instanceof ExpressionError || tree.kind !== 'name') return undefined;
+  let target: NameTarget;
+  try {
+    target = targetOf(tree);
+  } catch {
+    return undefined;
+  }
+  if (target.kind !== 'output' || target.field !== undefined || target.inner !== undefined) {
+    return undefined;
+  }
+  const manifest = context.tools.get(target.block)?.manifest;
+  if (manifest?.level !== 1) return undefined;
+  const declared = manifest.outputs.find(({ name }) => name === target.output);
+  if (declared === undefined || !('csv' in declared)) return undefined;
+  return { block: target.block, output: target.output, columns: declared.columns };
 }
 
 /** What a run knows when it works a value out. */
@@ -500,8 +591,24 @@ export function evaluateInRun(context: RunValueContext, text: string): RuntimeVa
     if (tree instanceof ExpressionError) throw tree;
     return evaluateExpression(tree, names);
   };
-  const roundValue = (round: LoopRound, value: LoopValue): RuntimeValue =>
-    value === 'item' ? round.item : value === 'index' ? round.index : round.folder;
+  const roundValue = (
+    round: LoopRound,
+    value: LoopValue,
+    column: string | undefined,
+    name: NameNode,
+  ): RuntimeValue => {
+    if (column === undefined) {
+      return value === 'item' ? round.item : value === 'index' ? round.index : round.folder;
+    }
+    const found = round.row?.get(column);
+    if (found === undefined) {
+      throw valueError(
+        `The row of round ${String(round.index)} has no column "${column}"`,
+        name.span,
+      );
+    }
+    return found;
+  };
   const names = {
     fileExists: (path: string): boolean => existsSync(path),
     valueOf(name: NameNode): RuntimeValue {
@@ -511,12 +618,16 @@ export function evaluateInRun(context: RunValueContext, text: string): RuntimeVa
           const key = `${target.block}.${target.parameter}`;
           const round = context.rounds.find(({ loop }) => loop === target.block);
           if (round !== undefined && isLoopValue(target.parameter)) {
-            return roundValue(round, target.parameter);
+            return roundValue(round, target.parameter, target.column, name);
           }
           const parameter = parametersOf(context.tools.get(target.block)).find(
             ({ name: n }) => n === target.parameter,
           );
-          if (parameter === undefined || isSecretParameter(parameter)) {
+          if (
+            parameter === undefined ||
+            isSecretParameter(parameter) ||
+            parameter.offer === false
+          ) {
             throw valueError(`${key} cannot be read`, name.span);
           }
           const configured = configuredValue(context, target.block, parameter);
@@ -571,7 +682,7 @@ export function evaluateInRun(context: RunValueContext, text: string): RuntimeVa
         case 'loop': {
           const [round] = context.rounds;
           if (round === undefined) throw valueError('This block is not inside a loop', name.span);
-          return roundValue(round, target.value);
+          return roundValue(round, target.value, target.column, name);
         }
         case 'run-folder':
           return context.runFolder;

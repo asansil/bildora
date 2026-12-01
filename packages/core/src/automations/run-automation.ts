@@ -57,6 +57,10 @@ import {
   insideLoop,
   isDisabledBlock,
   parametersOf,
+  rowOfText,
+  rowText,
+  rowsSourceOf,
+  throughRows,
 } from './automation-values.js';
 import type { OutputValue, RunValueContext } from './automation-values.js';
 import { leafTree } from './call-tree.js';
@@ -555,7 +559,7 @@ export function startAutomationRun(options: AutomationRunOptions): AutomationRun
       .map(({ to }) => to);
   }
 
-  const { expandText, valueContext, worked, blockValue, resultOf } = frameValues({
+  const { expandText, valueContext, worked, blockValue, resultOf, rowsOf } = frameValues({
     automation,
     tools,
     profiles,
@@ -1117,6 +1121,16 @@ export function startAutomationRun(options: AutomationRunOptions): AutomationRun
             return failed('items', `The folder "${folder}" cannot be read`);
           }
         }
+        case 'rows': {
+          // Each row travels as its text, which history keeps and a test can repeat a round from.
+          const source = rowsSourceOf(valueContext(frame), block);
+          const rows =
+            source === undefined ? undefined : rowsOf(frame, source.block, source.output);
+          if (source === undefined || rows === undefined) {
+            return failed('items', 'The rows to go through were not left by an earlier block');
+          }
+          return rows.length > LOOP_ROUNDS_MAX ? tooMany : rows.map(rowText);
+        }
       }
     } catch (error) {
       if (error instanceof MissingOutputError) return failed('reference', error.message);
@@ -1199,12 +1213,15 @@ export function startAutomationRun(options: AutomationRunOptions): AutomationRun
       const key = roundKey(frame, block.id, index);
       const parentFolder = frame.round?.folder ?? runFolder;
       const folder = join(parentFolder, block.id, String(index));
+      const item = items?.[index - 1] ?? index;
+      const row = throughRows(block) ? rowOfText(item) : undefined;
       const round = newFrame(frame, {
         loop: block.id,
-        item: items?.[index - 1] ?? index,
+        item,
         index,
         folder,
         key,
+        ...(row === undefined ? {} : { row }),
       });
       rounds.push(round);
       previous = round;

@@ -246,6 +246,42 @@ export function outputKind(output: Output): ToolOutputKind {
   return 'console';
 }
 
+/** A value an output gives later blocks besides itself: a JSON field, a column, a key or a value. */
+export interface OutputPart {
+  readonly name: string;
+  /** A CSV column is a list, one text per row. */
+  readonly type: (typeof OUTPUT_FIELD_TYPES)[number];
+  readonly secret: boolean;
+  readonly description?: string;
+}
+
+/** The values an output gives later blocks besides itself, in the order it declares them. */
+export function outputParts(output: Output): readonly OutputPart[] {
+  const part = (
+    { name, description }: { readonly name: string; readonly description?: string | undefined },
+    type: OutputPart['type'],
+    secret = false,
+  ): OutputPart => ({ name, type, secret, ...(description === undefined ? {} : { description }) });
+  if ('json' in output) return output.fields.map((field) => part(field, field.type, field.secret));
+  if ('csv' in output) return output.columns.map((column) => part(column, 'list'));
+  if ('keyValue' in output) return output.keys.map((key) => part(key, key.type));
+  if ('console' in output) return output.console.map((value) => part(value, value.type));
+  return [];
+}
+
+/**
+ * What an output itself holds: the path it names or the file it read, or for a `param` output the
+ * parameter's value. Values read from the console have no file, so the output itself holds nothing.
+ */
+export function outputOwnType(
+  output: Output,
+  parameters: readonly { readonly name: string; readonly type: string }[],
+): 'path' | 'text' | undefined {
+  if ('console' in output) return undefined;
+  if (!('param' in output)) return 'path';
+  return parameters.find(({ name }) => name === output.param)?.type === 'path' ? 'path' : 'text';
+}
+
 /** Whether later blocks can read a parameter's value. A secret never reaches them. */
 export function isOfferedParameter(parameter: {
   readonly offer?: boolean | undefined;

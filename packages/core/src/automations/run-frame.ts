@@ -156,6 +156,12 @@ export interface FrameValues {
     field: string | undefined,
     inner?: readonly string[],
   ) => RuntimeValue | undefined;
+  /** The rows a CSV result left, or undefined when the block left none there. */
+  readonly rowsOf: (
+    frame: Frame,
+    block: string,
+    output: string,
+  ) => readonly ReadonlyMap<string, RuntimeValue>[] | undefined;
   readonly resultOf: (frame: Frame, id: string) => BlockResult | undefined;
   /** Replaces `{{...}}` references in a text value. A path is tidied once something replaced. */
   readonly expandText: (frame: Frame, value: string, isPath: boolean) => string;
@@ -199,6 +205,16 @@ export function frameValues(environment: ValueEnvironment): FrameValues {
     }
     const value = left?.get(output);
     return field === undefined ? value?.value : value?.fields?.get(field);
+  }
+
+  function rowsOf(
+    frame: Frame,
+    block: string,
+    output: string,
+  ): readonly ReadonlyMap<string, RuntimeValue>[] | undefined {
+    return frameWhere(frame, (at) => at.outputs.has(block))
+      ?.outputs.get(block)
+      ?.get(output)?.rows;
   }
 
   function resultOf(frame: Frame, id: string): BlockResult | undefined {
@@ -287,5 +303,5 @@ export function frameValues(environment: ValueEnvironment): FrameValues {
       : value;
   }
 
-  return { outputValue, resultOf, expandText, valueContext, worked, blockValue };
+  return { outputValue, rowsOf, resultOf, expandText, valueContext, worked, blockValue };
 }

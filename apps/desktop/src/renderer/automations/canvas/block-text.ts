@@ -402,6 +402,8 @@ export function loopHeader(
         ? partsOf('canvas.headerFolder', { folder })
         : partsOf('canvas.headerFolderPattern', { folder, pattern: items.pattern });
     }
+    case 'rows':
+      return partsOf('canvas.headerRows', { rows: read(items.rows.expression) });
   }
 }
 

@@ -377,18 +377,33 @@ export interface ParameterView {
   /** For a file, the extensions Browse lets the user choose. Any when left out. */
   readonly extensions?: readonly string[];
   readonly secret?: boolean;
+  /** Set when the tool keeps the value from later blocks, which cannot link to it. */
+  readonly offer?: false;
   /** How the value reaches the tool, which matters for a secret. */
   readonly delivery: 'argument' | 'environment' | 'script';
 }
 
-/** A declared output: a path, a parameter's value, or a JSON file with typed fields. */
+/**
+ * A declared output: a path, a parameter's value, a file with typed values (JSON, CSV or
+ * `key=value`), or values the tool prints in its console.
+ */
 export interface OutputView {
   readonly name: string;
   readonly description?: string;
-  /** What the output itself holds: a path, or text for a parameter that is not a path. */
-  readonly type: 'path' | 'text';
-  /** Present for a JSON output. */
+  /**
+   * What the output itself holds: a path, or text for a parameter that is not a path. Absent for
+   * values read from the console, which only offer each value.
+   */
+  readonly type?: 'path' | 'text';
+  /** Set when the output's path names a folder. */
+  readonly pick?: 'folder';
+  /** The JSON fields, CSV columns (each a list), keys or console values. */
   readonly fields?: readonly OutputFieldView[];
+  /**
+   * Set for a CSV output, which a For can go through: its columns with the type of one value each,
+   * as a round's row holds them. Its fields hold the same columns as lists.
+   */
+  readonly columns?: readonly OutputFieldView[];
 }
 
 export interface OutputFieldView {
