@@ -200,7 +200,8 @@ steps:
     await window.getByRole('menuitem', { name: 'Find a tool or action…' }).click();
     await window.getByRole('combobox', { name: 'Find a tool or action' }).fill('File Report');
     await window.keyboard.press('Enter');
-    await window.getByRole('button', { name: 'Remove' }).click();
+    await window.locator('[role="tabpanel"]:visible .tool-more').click();
+    await window.getByRole('menuitem', { name: 'Remove' }).click();
     await window.getByRole('dialog').getByRole('button', { name: 'Remove tool' }).click();
   } finally {
     await app.close().catch(() => undefined);
