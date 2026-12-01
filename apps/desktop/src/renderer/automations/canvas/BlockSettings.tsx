@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Ellipsis, Plus, Trash2 } from 'lucide-react';
 import {
   DEFAULT_CASE,
@@ -21,12 +21,14 @@ import { ContextMenu } from '../../shell/ContextMenu.js';
 import type { MenuEntry } from '../../shell/menu-model.js';
 import { problemText } from '../problem-text.js';
 import { BlockSwatch, familyOf } from './BlockIcon.js';
+import { ItemCard } from './ItemCard.js';
 import { blockKindText, ifRuleText, outputLabel } from './block-text.js';
 import { ConditionEditor } from './ConditionEditor.js';
 import { NumberField, Select } from './fields.js';
 import { InputsEditor } from './InputsEditor.js';
 import { isDisabled } from './flow-document.js';
 import { ForSettings, WhileSettings } from './LoopSettings.js';
+import { SubTabs } from '../../shell/SubTabs.js';
 import { PanelSection } from './PanelSection.js';
 import { StartSettings } from './StartSettings.js';
 import { RunFields } from './RunFields.js';
@@ -156,18 +158,6 @@ export function BlockSettings({
   const tabsId = useId();
   const tool = block.type === 'run' ? tools.find(({ id }) => id === block.tool) : undefined;
 
-  function onTabKey(event: KeyboardEvent<HTMLDivElement>): void {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    const at = (BLOCK_TABS.indexOf(tab) + step + BLOCK_TABS.length) % BLOCK_TABS.length;
-    const next = BLOCK_TABS[at];
-    if (next !== undefined) {
-      onTab(next);
-      document.getElementById(`${tabsId}-${next}`)?.focus();
-    }
-  }
-
   function settingsOf(): ReactNode {
     switch (block.type) {
       case 'start':
@@ -288,6 +278,7 @@ export function BlockSettings({
                 />
                 {block.cases.length > 1 ? (
                   <button
+                    className="danger"
                     type="button"
                     onClick={() => {
                       onChange({
@@ -378,7 +369,7 @@ export function BlockSettings({
           />
         );
       case 'parallel':
-        return <p className="muted block-tab-empty">{t('canvas.noSettings')}</p>;
+        return <p className="empty is-padded">{t('canvas.noSettings')}</p>;
       case 'join':
         return (
           <PanelSection id="join.branches" title={t('canvas.sectionBranches')}>
@@ -443,27 +434,23 @@ export function BlockSettings({
         }
       }}
     >
-      <header className="block-card">
-        <BlockSwatch kind={block.type} tool={tool} size="large" />
-        <div className="block-card-text">
-          <h2
-            className="block-settings-name truncate"
-            title={t('canvas.blockIdHint', { id: block.id })}
-            data-testid="block-settings-name"
-            onContextMenu={(event) => {
-              event.preventDefault();
-              setMenu({ x: event.clientX, y: event.clientY });
-            }}
-          >
-            {nameOf(block.id)}
-          </h2>
-          <span className="block-card-kind truncate">
-            {isDisabled(block)
-              ? t('canvas.disabledKind', { kind: blockKindText(block, tools, automations) })
-              : blockKindText(block, tools, automations)}
-          </span>
-        </div>
-        <div className="block-card-actions">
+      <ItemCard
+        icon={<BlockSwatch kind={block.type} tool={tool} size="large" />}
+        name={nameOf(block.id)}
+        nameProps={{
+          title: t('canvas.blockIdHint', { id: block.id }),
+          'data-testid': 'block-settings-name',
+          onContextMenu: (event) => {
+            event.preventDefault();
+            setMenu({ x: event.clientX, y: event.clientY });
+          },
+        }}
+        kind={
+          isDisabled(block)
+            ? t('canvas.disabledKind', { kind: blockKindText(block, tools, automations) })
+            : blockKindText(block, tools, automations)
+        }
+        actions={
           <button
             type="button"
             className="icon-button"
@@ -477,8 +464,8 @@ export function BlockSettings({
           >
             <Ellipsis className="icon" aria-hidden="true" />
           </button>
-        </div>
-      </header>
+        }
+      />
       {menu === undefined ? null : (
         <ContextMenu
           x={menu.x}
@@ -490,30 +477,16 @@ export function BlockSettings({
           }}
         />
       )}
-      <div
+      <SubTabs
         className="block-tabs"
-        role="tablist"
-        aria-label={t('canvas.blockPanel')}
-        onKeyDown={onTabKey}
-      >
-        {BLOCK_TABS.map((name) => (
-          <button
-            key={name}
-            id={`${tabsId}-${name}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === name}
-            aria-controls={`${tabsId}-panel`}
-            tabIndex={tab === name ? 0 : -1}
-            data-testid={`block-tab-${name}`}
-            onClick={() => {
-              onTab(name);
-            }}
-          >
-            {t(TAB_LABELS[name])}
-          </button>
-        ))}
-      </div>
+        label={t('canvas.blockPanel')}
+        tabs={BLOCK_TABS.map((name) => ({ key: name, label: t(TAB_LABELS[name]) }))}
+        selected={tab}
+        idPrefix={tabsId}
+        panelId={`${tabsId}-panel`}
+        testIdPrefix="block-tab-"
+        onSelect={onTab}
+      />
       <div
         className="block-tab-panel"
         id={`${tabsId}-panel`}
@@ -624,7 +597,7 @@ function SharedData({
   const values = useMemo(() => sharedValues(context, block.id), [context, block.id]);
   const readers = [...(usersOf(blocks).get(block.id) ?? [])];
   if (values.length === 0) {
-    return <p className="muted block-tab-empty">{t('canvas.sharesNothing')}</p>;
+    return <p className="empty is-padded">{t('canvas.sharesNothing')}</p>;
   }
   return (
     <div className="block-data" data-testid="block-data">

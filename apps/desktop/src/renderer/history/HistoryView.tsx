@@ -240,7 +240,7 @@ export function HistoryView({
       );
     }
     if (record === undefined || record.runId !== toolRunSelected) {
-      return <p className="muted history-hint">{t('history.pick')}</p>;
+      return <p className="empty history-hint">{t('history.pick')}</p>;
     }
     return (
       <RunDetail record={record} automations={automations} onOpenAutomation={onOpenAutomation} />

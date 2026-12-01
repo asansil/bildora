@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { t } from '../../shared/i18n/translate.js';
 import type { WorkspaceListView, WorkspaceView } from '../../shared/ipc-contract.js';
+import { ConfirmDialog } from '../shell/ConfirmDialog.js';
 import { Dialog } from '../shell/Dialog.js';
 import { WorkspaceNameDialog } from './WorkspaceNameDialog.js';
 
@@ -106,27 +107,18 @@ export function WorkspacesView({
         />
       ) : null}
       {pending?.kind === 'remove' ? (
-        <Dialog
+        <ConfirmDialog
           title={t('workspace.removeTitle', { name: pending.workspace.name })}
+          confirm={t('workspace.remove')}
+          tone="danger"
+          onConfirm={() => {
+            close();
+            onRemove(pending.workspace.id);
+          }}
           onClose={close}
         >
-          <p>{t('workspace.removeBody')}</p>
-          <div className="dialog-actions">
-            <button type="button" autoFocus onClick={close}>
-              {t('form.cancel')}
-            </button>
-            <button
-              type="button"
-              className="danger filled"
-              onClick={() => {
-                close();
-                onRemove(pending.workspace.id);
-              }}
-            >
-              {t('workspace.remove')}
-            </button>
-          </div>
-        </Dialog>
+          {t('workspace.removeBody')}
+        </ConfirmDialog>
       ) : null}
       <div className="dialog-actions">
         <button type="button" className="primary" onClick={onClose}>

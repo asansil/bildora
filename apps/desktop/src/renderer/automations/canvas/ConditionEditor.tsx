@@ -643,6 +643,7 @@ export function ConditionEditor({
           )}
           {condition.rules.length > 1 ? (
             <button
+              className="danger"
               type="button"
               onClick={() => {
                 removeRule(index);

@@ -80,11 +80,96 @@ kbd {
   white-space: nowrap;
 }
 
+/*
+ * The title over a part of a panel, a menu or a list: small capitals in the muted color, the same
+ * wherever a side panel, a menu or the block panel names what follows. Page headings stay h1/h2.
+ */
+.section-title,
+.settings h2,
+.context-panel h2,
+.flow-side h2,
+.flow-side .block-help h3,
+.panel-section-title button,
+.menu-section-title,
+.menu-heading {
+  font-size: var(--bildora-text-xs);
+  font-weight: var(--bildora-weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bildora-text-muted);
+}
+
+/* What a list, a panel or a section says while it holds nothing. */
+.empty {
+  color: var(--bildora-text-muted);
+}
+
+.empty.is-padded {
+  padding: var(--bildora-space-4) var(--bildora-space-3);
+}
+
+/* Text a program reads or writes, shown as it is: commands, output, JSON. */
+.code-block {
+  display: block;
+  margin: 0;
+  padding: var(--bildora-space-2);
+  font: var(--bildora-text-sm) / var(--bildora-line-normal) var(--bildora-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  background: var(--bildora-surface-frame);
+  border: 1px solid var(--bildora-border);
+  border-radius: var(--bildora-radius-sm);
+}
+
+/* Everything that floats over the page: menus, suggestion lists, tooltips, the canvas find. */
+.menu-popup,
+.expression-suggestions,
+.port-tooltip,
+[data-tip]::after,
+.block-tab-panel .field .field-hint,
+.canvas-find,
+.canvas-shift-hint {
+  background: var(--bildora-surface-raised);
+  border: 1px solid var(--bildora-border);
+  border-radius: var(--bildora-radius-md);
+  box-shadow: var(--bildora-shadow-overlay);
+}
+
+/* One item of an editable list that shows its fields at once: a rule, a case, an input, an answer. */
+.parameter-item,
+.answer-item,
+.start-input,
+.condition-rule,
+.switch-case {
+  background: var(--bildora-surface-raised);
+  border: 1px solid var(--bildora-border);
+  border-radius: var(--bildora-radius-md);
+}
+
+/*
+ * A choice in a list that follows the keyboard: the pointer shows hover, the keyboard's current
+ * choice shows selected, the same in the command palette and in every suggestion list.
+ */
+.option {
+  border-radius: var(--bildora-radius-sm);
+  cursor: default;
+}
+
+.option:hover {
+  background: var(--bildora-surface-hover);
+}
+
+.option.is-active,
+.option[aria-selected='true'] {
+  background: var(--bildora-surface-selected);
+}
+
 /* Controls. */
 button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--bildora-space-2);
   height: var(--bildora-control-height);
   padding: 0 var(--bildora-space-3);
   font: inherit;
@@ -100,7 +185,7 @@ button:hover:not(:disabled) {
 }
 
 button:disabled {
-  opacity: 0.5;
+  opacity: var(--bildora-opacity-disabled);
 }
 
 button.primary {
@@ -129,6 +214,22 @@ button.danger.filled {
   padding: 0;
   justify-content: center;
   border-color: transparent;
+}
+
+/* Something named in running text that a click goes to, such as a block or a problem's field. */
+.link-button {
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--bildora-accent);
+  cursor: pointer;
+}
+
+.link-button:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
 }
 
 input:not([type]),
@@ -235,10 +336,6 @@ input[type='radio'] {
   min-width: 220px;
   margin-top: var(--bildora-space-1);
   padding: var(--bildora-space-1);
-  background: var(--bildora-surface-raised);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
-  box-shadow: var(--bildora-shadow-overlay);
 }
 
 /* A menu item: a lead column for a check mark or an icon, the label, the shortcut, and an arrow
@@ -250,6 +347,7 @@ input[type='radio'] {
   width: 100%;
   text-align: left;
   border-color: transparent;
+  border-radius: var(--bildora-radius-sm);
 }
 
 .menu-item:focus,
@@ -264,7 +362,7 @@ input[type='radio'] {
 .menu-item[aria-disabled='true'] {
   color: var(--bildora-text-muted);
   background: transparent;
-  opacity: 0.55;
+  opacity: var(--bildora-opacity-disabled);
 }
 
 .menu-lead,
@@ -295,13 +393,8 @@ input[type='radio'] {
 
 /* A title over a part of a menu, lined up with the items' labels. */
 .menu-section-title {
-  padding: var(--bildora-space-1) var(--bildora-space-2) 2px
+  padding: var(--bildora-space-1) var(--bildora-space-2) var(--bildora-space-half)
     calc(var(--bildora-space-3) + 16px + var(--bildora-space-2));
-  color: var(--bildora-text-muted);
-  font-size: var(--bildora-text-xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   user-select: none;
 }
 
@@ -408,14 +501,14 @@ input[type='radio'] {
   right: 3px;
   min-width: 14px;
   height: 14px;
-  padding: 0 3px;
+  padding: 0 var(--bildora-space-1);
   font-size: var(--bildora-text-xs);
   line-height: 12px;
   text-align: center;
   color: var(--bildora-text);
   background: var(--bildora-surface-raised);
   border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
+  border-radius: var(--bildora-radius-pill);
 }
 
 .nav-list {
@@ -430,6 +523,7 @@ input[type='radio'] {
   gap: var(--bildora-space-2);
   text-align: left;
   border-color: transparent;
+  border-radius: var(--bildora-radius-sm);
 }
 
 .row:focus-visible {
@@ -466,11 +560,6 @@ input[type='radio'] {
   display: flex;
   gap: var(--bildora-space-2);
   margin: var(--bildora-space-2);
-  font-size: var(--bildora-text-xs);
-  font-weight: var(--bildora-weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--bildora-text-muted);
 }
 
 .work-area {
@@ -597,6 +686,7 @@ input[type='radio'] {
   display: none;
 }
 
+.empty.is-panel,
 .panel-hint {
   margin: var(--bildora-space-2);
 }
@@ -631,7 +721,7 @@ input[type='radio'] {
 .state-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--bildora-space-2);
   font-weight: var(--bildora-weight-medium);
 }
 
@@ -700,6 +790,11 @@ input[type='radio'] {
   text-overflow: ellipsis;
 }
 
+/* The ⋯ button closes the header at its right, as on a block's card. */
+.tool-header .tool-more {
+  margin-left: auto;
+}
+
 .tool-header .state-badge {
   flex: none;
 }
@@ -723,15 +818,21 @@ input[type='radio'] {
   gap: var(--bildora-space-2);
 }
 
+/* A message about the work on view: an icon in its status color, the text, maybe one action. The
+   icon, never the color alone, says what kind of message it is. */
 .notice {
   display: flex;
   align-items: flex-start;
   gap: var(--bildora-space-2);
   padding: var(--bildora-space-2) var(--bildora-space-3);
+  background: var(--bildora-surface-raised);
   border: 1px solid var(--bildora-border);
-  border-left: 3px solid var(--bildora-border-strong);
-  border-radius: var(--bildora-radius-sm);
+  border-radius: var(--bildora-radius-md);
   overflow-wrap: anywhere;
+}
+
+.notice > button {
+  flex: none;
 }
 
 .notice > div {
@@ -753,16 +854,20 @@ input[type='radio'] {
   font-weight: var(--bildora-weight-semibold);
 }
 
-.notice-warning {
-  border-left-color: var(--bildora-status-warning);
+.notice > .icon {
+  color: var(--bildora-text-muted);
 }
 
 .notice-warning > .icon {
   color: var(--bildora-status-warning);
 }
 
-.notice-failed {
-  border-left-color: var(--bildora-status-failed);
+.notice-failed > .icon {
+  color: var(--bildora-status-failed);
+}
+
+.notice-done > .icon {
+  color: var(--bildora-status-completed);
 }
 
 /* The app's error notice floats over the bottom of the work area instead of moving it. */
@@ -773,15 +878,13 @@ input[type='radio'] {
   z-index: 40;
   max-width: min(720px, calc(100% - 2 * var(--bildora-space-4)));
   margin: 0;
-  /* It floats over the content, so it needs a ground of its own to be read. */
-  background: var(--bildora-surface-raised);
   box-shadow: var(--bildora-shadow-overlay);
 }
 
 .facts {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);
-  gap: 6px var(--bildora-space-3);
+  gap: var(--bildora-space-1) var(--bildora-space-3);
 }
 
 .facts > div {
@@ -853,6 +956,10 @@ input[type='radio'] {
 .status-bar .icon {
   width: 12px;
   height: 12px;
+}
+
+.status-bar .state-badge {
+  gap: var(--bildora-space-1);
 }
 
 .status-end {
@@ -928,6 +1035,8 @@ input[type='radio'] {
 
 .field-check {
   display: flex;
+  /* Also when it is the field itself, whose column would otherwise stack the box over its label. */
+  flex-direction: row;
   align-items: center;
   gap: var(--bildora-space-2);
   font-weight: var(--bildora-weight-medium);
@@ -936,7 +1045,7 @@ input[type='radio'] {
 /* A box or a list left to a profile's value or a default shows that value, dimmed. In the open
    list only that choice is dimmed; the others read as usual. */
 .field-check.is-inherited input {
-  opacity: 0.6;
+  opacity: var(--bildora-opacity-dimmed);
 }
 
 .field select.is-inherited,
@@ -994,7 +1103,6 @@ input[type='radio'] {
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 140px);
-  background: var(--bildora-surface-panel);
   border: 1px solid var(--bildora-border);
   border-radius: var(--bildora-radius-md);
 }
@@ -1023,17 +1131,6 @@ input[type='radio'] {
 
 .form-preview-body .parameters {
   grid-template-columns: minmax(0, 1fr);
-}
-
-.form-preview-command {
-  display: block;
-  padding: var(--bildora-space-2);
-  font: var(--bildora-text-sm) / var(--bildora-line-normal) var(--bildora-font-mono);
-  background: var(--bildora-surface-raised);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-sm);
-  overflow-wrap: anywhere;
-  user-select: text;
 }
 
 .form-preview-note {
@@ -1098,7 +1195,7 @@ input[type='radio'] {
 }
 
 .form-problems li {
-  margin: 2px 0;
+  margin: var(--bildora-space-half) 0;
 }
 
 .form-editor [aria-invalid='true'] {
@@ -1136,7 +1233,7 @@ input[type='radio'] {
   font-weight: var(--bildora-weight-regular);
 }
 
-.form-editor textarea {
+textarea {
   height: auto;
   padding: var(--bildora-space-1) var(--bildora-space-2);
   line-height: var(--bildora-line-normal);
@@ -1162,10 +1259,6 @@ input[type='radio'] {
 
 .form-editor-more[open] > summary {
   margin-bottom: var(--bildora-space-3);
-}
-
-.form-editor-empty {
-  color: var(--bildora-text-muted);
 }
 
 /* Parameters: rows that open, one at a time, with the row's details under it. */
@@ -1195,8 +1288,30 @@ input[type='radio'] {
 }
 
 .parameter-row.is-heading {
+  /* Lined up with the rows, which end in their ⋯ button. */
+  padding-right: calc(var(--bildora-space-3) + var(--bildora-control-height));
   font-size: var(--bildora-text-sm);
   color: var(--bildora-text-muted);
+}
+
+/* A row and, at its end, its ⋯ button, which opens the row's menu. */
+.parameter-head {
+  display: flex;
+  align-items: center;
+}
+
+.parameter-head > .parameter-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-more {
+  color: var(--bildora-text-muted);
+}
+
+.row-more:hover:not(:disabled),
+.row-more[aria-expanded='true'] {
+  color: var(--bildora-text);
 }
 
 .parameter-row code {
@@ -1204,13 +1319,7 @@ input[type='radio'] {
   color: var(--bildora-text-muted);
 }
 
-.parameter-item {
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
-  background: var(--bildora-surface-raised);
-}
-
-.parameter-item > .parameter-row {
+.parameter-head > .parameter-row {
   min-height: var(--bildora-row-height);
   border: 0;
   border-radius: var(--bildora-radius-md);
@@ -1220,11 +1329,11 @@ input[type='radio'] {
   cursor: pointer;
 }
 
-.parameter-item > .parameter-row:hover {
+.parameter-head > .parameter-row:hover {
   background: var(--bildora-surface-hover);
 }
 
-.parameter-item.is-open > .parameter-row {
+.parameter-item.is-open > .parameter-head {
   background: var(--bildora-surface-selected);
   border-radius: var(--bildora-radius-md) var(--bildora-radius-md) 0 0;
 }
@@ -1264,12 +1373,18 @@ input[type='radio'] {
 }
 
 .parameter-reach-option.is-off {
-  opacity: 0.45;
+  opacity: var(--bildora-opacity-disabled);
 }
 
 .parameter-add {
   align-items: center;
   gap: var(--bildora-space-3);
+}
+
+/* "Add result:" before its buttons reads as one line. */
+.parameter-add > .field-label,
+.parameter-add > span:first-child {
+  white-space: nowrap;
 }
 
 /* Results the program creates: the kind tag, the name and where it is, under rows like parameters. */
@@ -1280,6 +1395,7 @@ input[type='radio'] {
 /* Choices shown side by side as one control, the pressed one selected. */
 .segmented {
   display: inline-flex;
+  flex-wrap: wrap;
   width: fit-content;
 }
 
@@ -1297,6 +1413,11 @@ input[type='radio'] {
   border-radius: 0 var(--bildora-radius-sm) var(--bildora-radius-sm) 0;
 }
 
+.segmented button:only-child {
+  border-radius: var(--bildora-radius-sm);
+}
+
+/* Pressed: a segment, a day of a schedule, a try of a run, all drawn the same. */
 .segmented button[aria-pressed='true'] {
   position: relative;
   background: var(--bildora-surface-selected);
@@ -1322,6 +1443,10 @@ input[type='radio'] {
   vertical-align: middle;
 }
 
+.result-items-add > .field-label {
+  white-space: nowrap;
+}
+
 .result-items td > input:not([type='checkbox']),
 .result-items td > select {
   width: 100%;
@@ -1340,10 +1465,6 @@ input[type='radio'] {
   gap: var(--bildora-space-2);
 }
 
-.notice-done {
-  border-left-color: var(--bildora-status-completed);
-}
-
 /* Console answers: one card each, in the order the program asks; the number opens its menu. */
 .answer-list {
   display: flex;
@@ -1360,9 +1481,6 @@ input[type='radio'] {
   align-items: end;
   gap: var(--bildora-space-2);
   padding: var(--bildora-space-2) var(--bildora-space-3);
-  background: var(--bildora-surface-raised);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
 }
 
 /* An answer's problems run under all its fields, which stay lined up. */
@@ -1374,18 +1492,13 @@ input[type='radio'] {
   border-color: var(--bildora-status-failed);
 }
 
+/* The order the program asks in, which is what an answer means. */
 .answer-number {
   align-self: center;
-  justify-content: center;
-  width: 28px;
-  padding: 0;
+  text-align: center;
   font-weight: var(--bildora-weight-semibold);
+  font-variant-numeric: tabular-nums;
   color: var(--bildora-text-muted);
-  border-color: transparent;
-}
-
-.answer-number:hover {
-  background: var(--bildora-surface-hover);
 }
 
 /* A value with parameters and path variables as chips: one line that wraps, like an input. */
@@ -1419,11 +1532,11 @@ input[type='radio'] {
 .reference-chip {
   display: inline-block;
   margin: 0 1px;
-  padding: 0 7px;
+  padding: 0 var(--bildora-space-2);
   font: var(--bildora-weight-medium) var(--bildora-text-sm) / 18px var(--bildora-font-ui);
   color: var(--bildora-text);
   background: var(--bildora-surface-selected);
-  border-radius: 9px;
+  border-radius: var(--bildora-radius-pill);
   user-select: all;
 }
 
@@ -1432,10 +1545,6 @@ input[type='radio'] {
   color: var(--bildora-status-failed);
   background: transparent;
   border: 1px solid var(--bildora-status-failed);
-}
-
-.reference-choices-empty {
-  color: var(--bildora-text-muted);
 }
 
 .result-kind {
@@ -1456,7 +1565,6 @@ input[type='radio'] {
 .result-list {
   border: 1px solid var(--bildora-border);
   border-radius: var(--bildora-radius-md);
-  background: var(--bildora-surface-raised);
 }
 
 .result-list li {
@@ -1476,26 +1584,27 @@ input[type='radio'] {
   text-decoration: line-through;
 }
 
+/* Checks in two columns, each with what it means under its label. */
 .permission-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--bildora-space-2);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--bildora-space-3) var(--bildora-space-4);
 }
 
 .permission {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
-  gap: 2px var(--bildora-space-3);
-  padding: var(--bildora-space-2) var(--bildora-space-3);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
-  background: var(--bildora-surface-raised);
-  cursor: pointer;
+  gap: var(--bildora-space-half) var(--bildora-space-2);
 }
 
 .permission input {
   grid-row: span 2;
+  align-self: start;
   margin: 3px 0 0;
+}
+
+.permission strong {
+  font-weight: var(--bildora-weight-medium);
 }
 
 .permission .field-hint {
@@ -1552,6 +1661,13 @@ input[type='radio'] {
   border-radius: var(--bildora-radius-sm);
 }
 
+/* The terminal draws on the console's own ground, with no second frame inside it. */
+.console .xterm,
+.console .xterm-viewport,
+.console .xterm-screen {
+  background: transparent !important;
+}
+
 /* Run history. */
 .history {
   display: grid;
@@ -1577,6 +1693,11 @@ input[type='radio'] {
   text-align: left;
   background: none;
   border: none;
+  border-radius: var(--bildora-radius-sm);
+}
+
+.history-row:hover {
+  background: var(--bildora-surface-hover);
 }
 
 .history-row[aria-current='true'] {
@@ -1584,7 +1705,6 @@ input[type='radio'] {
 }
 
 .history-row:focus-visible {
-  outline: 2px solid var(--bildora-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1614,11 +1734,6 @@ input[type='radio'] {
   gap: var(--bildora-space-2);
 }
 
-.history-actions button[aria-pressed='true'] {
-  border-color: var(--bildora-accent);
-  box-shadow: inset 0 0 0 1px var(--bildora-accent);
-}
-
 .history-row-name {
   display: flex;
   align-items: center;
@@ -1642,9 +1757,10 @@ input[type='radio'] {
   align-items: center;
   width: 100%;
   height: auto;
-  padding: 2px var(--bildora-space-1);
+  padding: var(--bildora-space-half) var(--bildora-space-1);
   text-align: left;
   border: none;
+  border-radius: var(--bildora-radius-sm);
   white-space: normal;
 }
 
@@ -1657,7 +1773,6 @@ input[type='radio'] {
 }
 
 .timeline-row:focus-visible {
-  outline: 2px solid var(--bildora-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1694,7 +1809,7 @@ input[type='radio'] {
   bottom: 3px;
   min-width: 3px;
   background: currentColor;
-  border-radius: 2px;
+  border-radius: var(--bildora-radius-sm);
 }
 
 .timeline-bar--tick {
@@ -1742,20 +1857,11 @@ input[type='radio'] {
 
 .history-output {
   max-height: 50vh;
-  margin: 0;
-  padding: var(--bildora-space-2);
   overflow: auto;
-  font: var(--bildora-text-sm) var(--bildora-font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-  background: var(--bildora-surface-frame);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-sm);
 }
 
 .settings-field {
-  max-width: 280px;
+  max-width: 420px;
 }
 
 /* Import review. */
@@ -1769,9 +1875,7 @@ input[type='radio'] {
   display: flex;
   align-items: flex-start;
   gap: var(--bildora-space-2);
-  padding: var(--bildora-space-2);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-sm);
+  padding: var(--bildora-space-1) 0;
 }
 
 .manifest-text {
@@ -1793,7 +1897,7 @@ input[type='radio'] {
   grid-template-columns: 24px minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr) 8.5em;
   align-items: center;
   gap: var(--bildora-space-2);
-  padding: 2px var(--bildora-space-1);
+  padding: var(--bildora-space-half) var(--bildora-space-1);
 }
 
 .import-form {
@@ -1862,15 +1966,6 @@ input[type='radio'] {
   gap: var(--bildora-space-4);
   height: var(--bildora-row-height);
   padding: 0 var(--bildora-space-2);
-  border-radius: var(--bildora-radius-sm);
-}
-
-.palette-item:hover {
-  background: var(--bildora-surface-hover);
-}
-
-.palette-item[aria-selected='true'] {
-  background: var(--bildora-surface-selected);
 }
 
 .palette-label {
@@ -1899,7 +1994,7 @@ input[type='radio'] {
   color: var(--bildora-text-muted);
 }
 
-.palette-empty,
+.palette .empty,
 .palette-hint {
   padding: var(--bildora-space-2) var(--bildora-space-3);
   font-size: var(--bildora-text-sm);
@@ -1928,9 +2023,17 @@ input[type='radio'] {
 }
 
 /* Workspaces. */
+/* The parts of a dialog such as Settings, named as the parts of a side panel are. */
 .settings h2 {
-  font-size: var(--bildora-text-lg);
-  font-weight: var(--bildora-weight-semibold);
+  margin-top: var(--bildora-space-4);
+  padding-top: var(--bildora-space-3);
+  border-top: 1px solid var(--bildora-border);
+}
+
+.settings h2:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .settings h3 {
@@ -1959,8 +2062,6 @@ input[type='radio'] {
 
 .menu-heading {
   padding: var(--bildora-space-1) var(--bildora-space-2);
-  font-size: var(--bildora-text-xs);
-  color: var(--bildora-text-muted);
 }
 
 .menu-separator {
@@ -2032,8 +2133,6 @@ input[type='radio'] {
  * pointer never changes size; only the shape drawn inside it grows.
  */
 .panel-fold {
-  --fold-reach: 5px;
-  --fold-span: 20px;
   position: absolute;
   top: 50%;
   isolation: isolate;
@@ -2051,30 +2150,38 @@ input[type='radio'] {
   opacity: 0;
   pointer-events: none;
   transform: translateY(-50%);
-  transition: opacity 120ms ease-out;
+  transition: opacity var(--bildora-motion-normal) var(--bildora-ease);
 }
 
 .panel-divider .panel-fold:hover:not(:disabled) {
-  --fold-reach: 15px;
-  --fold-span: 40px;
+  --fold-grow: 1;
   background: transparent;
 }
 
-/* The bump, and the tab it grows into, reach back to the line. */
+/*
+ * The bump, and the tab it grows into, reach back to the line. The tab is drawn at full size and
+ * scaled down to a bump, so it grows by transform alone.
+ */
 .panel-fold::after {
+  --fold-grow-x: calc(1 / 3);
+  --fold-grow-y: 0.5;
   content: '';
   position: absolute;
   z-index: -1;
   top: 50%;
   left: -1px;
-  width: var(--fold-reach);
-  height: var(--fold-span);
+  width: 15px;
+  height: 40px;
   border-radius: 0 4px 4px 0;
   background: var(--bildora-accent);
-  transform: translateY(-50%);
-  transition:
-    width 140ms ease-out,
-    height 140ms ease-out;
+  transform-origin: left center;
+  transform: translateY(-50%) scale(var(--fold-grow-x), var(--fold-grow-y));
+  transition: transform var(--bildora-motion-normal) var(--bildora-ease);
+}
+
+.panel-divider .panel-fold:hover:not(:disabled)::after {
+  --fold-grow-x: 1;
+  --fold-grow-y: 1;
 }
 
 .panel-divider[data-panel='before'] .panel-fold {
@@ -2089,6 +2196,7 @@ input[type='radio'] {
   right: -1px;
   left: auto;
   border-radius: 4px 0 0 4px;
+  transform-origin: right center;
 }
 
 .panel-divider[data-orientation='horizontal'] .panel-fold {
@@ -2106,10 +2214,11 @@ input[type='radio'] {
   right: auto;
   bottom: -1px;
   left: 50%;
-  width: var(--fold-span);
-  height: var(--fold-reach);
+  width: 40px;
+  height: 15px;
   border-radius: 4px 4px 0 0;
-  transform: translateX(-50%);
+  transform-origin: center bottom;
+  transform: translateX(-50%) scale(var(--fold-grow-y), var(--fold-grow-x));
 }
 
 .panel-divider:hover .panel-fold,
@@ -2128,12 +2237,12 @@ input[type='radio'] {
   width: 12px;
   height: 12px;
   opacity: 0;
-  transition: opacity 100ms ease-out;
+  transition: opacity var(--bildora-motion-fast) var(--bildora-ease);
 }
 
 .panel-fold:hover .icon {
   opacity: 1;
-  transition-delay: 60ms;
+  transition-delay: var(--bildora-motion-fast);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2193,18 +2302,6 @@ input[type='radio'] {
 }
 
 /* The block's name, as links write it, over what the block is. */
-.block-settings-header {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-inline-size: 0;
-}
-
-.block-settings-header h2,
-.block-settings-header p {
-  margin: 0;
-}
-
 /* A fieldset is as wide as its content by default, which would push the panel sideways. */
 .block-settings fieldset {
   min-inline-size: 0;
@@ -2323,10 +2420,6 @@ input[type='radio'] {
   padding: var(--bildora-space-1);
   overflow-y: auto;
   list-style: none;
-  background: var(--bildora-surface-raised);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
-  box-shadow: var(--bildora-shadow-overlay);
 }
 
 .expression-suggestions.is-above {
@@ -2344,8 +2437,11 @@ input[type='radio'] {
   cursor: default;
 }
 
-.expression-suggestions li.is-active,
-.expression-suggestions li:hover {
+.expression-suggestions li[role='option']:hover {
+  background: var(--bildora-surface-hover);
+}
+
+.expression-suggestions li.is-active {
   background: var(--bildora-surface-selected);
 }
 
@@ -2404,7 +2500,7 @@ input[type='radio'] {
 }
 
 .value-picker-list li.menu-section-title {
-  padding: 2px var(--bildora-space-2);
+  padding: var(--bildora-space-half) var(--bildora-space-2);
 }
 
 .expression-suggestions li.value-picker-group:hover,
@@ -2433,18 +2529,11 @@ input[type='radio'] {
   gap: var(--bildora-space-2);
 }
 
-.start-inputs h3 {
-  margin: var(--bildora-space-2) 0 0;
-  font-size: var(--bildora-text-md);
-}
-
 .start-input {
   display: grid;
   gap: var(--bildora-space-2);
   margin: 0;
-  padding: var(--bildora-space-2);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-md);
+  padding: var(--bildora-space-2) var(--bildora-space-3);
 }
 
 .start-input > button {
@@ -2455,16 +2544,6 @@ input[type='radio'] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--bildora-space-2);
-}
-
-.automation-command {
-  padding: var(--bildora-space-2);
-  font: var(--bildora-text-sm) var(--bildora-font-mono);
-  overflow-wrap: anywhere;
-  user-select: text;
-  background: var(--bildora-surface-frame);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-sm);
 }
 
 /* A past run, with its button to open it in Run history beside it. */
@@ -2524,18 +2603,6 @@ input[type='radio'] {
   overflow-wrap: anywhere;
 }
 
-.data-json {
-  margin: 0;
-  padding: var(--bildora-space-2);
-  font: var(--bildora-text-sm) var(--bildora-font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-  background: var(--bildora-surface-frame);
-  border: 1px solid var(--bildora-border);
-  border-radius: var(--bildora-radius-sm);
-}
-
 .history-data {
   margin-top: var(--bildora-space-4);
 }
@@ -2547,7 +2614,7 @@ input[type='radio'] {
 /* Fold and open the panels around the work area, beside the window's caption buttons. */
 .layout-toggles {
   display: flex;
-  gap: 2px;
+  gap: var(--bildora-space-half);
   margin-left: var(--bildora-space-2);
 }
 

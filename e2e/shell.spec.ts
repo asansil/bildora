@@ -211,7 +211,8 @@ test('a missing interpreter is explained, and blocks launching until it is fixed
   await addTool(session, program, 'Script');
   const { window } = session;
 
-  await window.getByRole('button', { name: 'Edit details' }).click();
+  await window.locator('[role="tabpanel"]:visible .tool-more').click();
+  await window.getByRole('menuitem', { name: 'Edit details' }).click();
   await window.getByLabel('Interpreter').fill('no-such-runtime');
   await window.getByRole('button', { name: 'Save' }).click();
 
@@ -561,7 +562,8 @@ test('removing a tool forgets it and leaves the program alone', async () => {
   await addTool(session, program, 'Tool');
   const { window } = session;
 
-  await window.getByRole('button', { name: 'Remove' }).click();
+  await window.locator('[role="tabpanel"]:visible .tool-more').click();
+  await window.getByRole('menuitem', { name: 'Remove' }).click();
   const confirm = window.getByRole('dialog', { name: 'Remove Tool?' });
   await expect(confirm).toContainText('nothing is deleted from your files');
   await confirm.getByRole('button', { name: 'Remove tool' }).click();

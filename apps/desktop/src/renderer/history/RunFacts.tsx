@@ -54,7 +54,7 @@ export function RunFacts({ record, children }: RunFactsProps) {
         <>
           <h2>{t('history.output')}</h2>
           {record.outputTruncated ? <p className="muted">{t('history.truncated')}</p> : null}
-          <pre className="history-output" data-testid="history-output">
+          <pre className="code-block history-output" data-testid="history-output">
             {record.output === '' ? t('history.noOutput') : record.output}
           </pre>
         </>

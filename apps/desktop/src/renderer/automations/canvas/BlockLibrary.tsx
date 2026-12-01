@@ -178,10 +178,7 @@ export function BlockLibrary({ tools, automations, canJoin, onAdd }: BlockLibrar
               choice={{ kind: 'note' }}
               label={t('canvas.kindNote')}
               icon={
-                <span
-                  className="block-swatch block-swatch--small block-swatch--note"
-                  aria-hidden="true"
-                >
+                <span className="block-swatch block-swatch--note" aria-hidden="true">
                   <StickyNote className="icon" />
                 </span>
               }

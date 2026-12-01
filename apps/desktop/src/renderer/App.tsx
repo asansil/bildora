@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { History, Pencil, Search, Workflow, X } from 'lucide-react';
+import { CircleX, History, Pencil, Search, Workflow, X } from 'lucide-react';
 import { blockingProblems } from '@bildora/protocol';
 import { t } from '../shared/i18n/translate.js';
 import type { MessageKey } from '../shared/i18n/translate.js';
@@ -61,6 +61,7 @@ import {
   TOOL_PANEL_ID,
 } from './shell/CategoryRail.js';
 import type { RailDialog } from './shell/CategoryRail.js';
+import { ConfirmDialog } from './shell/ConfirmDialog.js';
 import { Dialog } from './shell/Dialog.js';
 import { MenuBar } from './shell/MenuBar.js';
 import type { Menu } from './shell/MenuBar.js';
@@ -329,6 +330,11 @@ export function App() {
   }, [runs, workspaces.activeId, report]);
 
   const allTools = useMemo(() => catalog.groups.flatMap((group) => group.tools), [catalog]);
+  /** The categories installed tools use, which every category field offers. */
+  const categories = useMemo(
+    () => [...new Set(allTools.flatMap((item) => item.category ?? []))].sort(),
+    [allTools],
+  );
   const panelGroup = catalog.groups.find((candidate) => groupKey(candidate) === openCategory);
   const automationsPanelOpen = openCategory === AUTOMATIONS_PANEL;
   const runningAutomations = automationRuns.filter(({ status }) => status === 'running').length;
@@ -1417,7 +1423,7 @@ export function App() {
         <FormEditor
           key={tool.key}
           tool={tool}
-          categories={[...new Set(allTools.flatMap((item) => item.category ?? []))].sort()}
+          categories={categories}
           onDirty={(dirty) => {
             markUnsaved(tab.key, dirty);
           }}
@@ -1720,6 +1726,7 @@ export function App() {
           {/* Floats over the content, so it never pushes the window down. */}
           {banner === undefined ? null : (
             <div className="notice notice-failed banner" role="alert" data-testid="app-error">
+              <CircleX className="icon" aria-hidden="true" />
               <p>{banner}</p>
               <button
                 type="button"
@@ -1795,72 +1802,40 @@ export function App() {
         />
       )}
       {question === 'running' ? (
-        <Dialog
+        <ConfirmDialog
           title={t('tabs.runningTitle', { name: askingName })}
+          confirm={t('tabs.stop')}
+          tone="danger"
+          other={{
+            label: t('tabs.keep'),
+            onChoose: () => {
+              answerClose('keep');
+            },
+          }}
+          onConfirm={() => {
+            answerClose('stop');
+          }}
           onClose={() => {
             answerClose('cancel');
           }}
         >
-          <p>{t('tabs.runningBody')}</p>
-          <div className="dialog-actions">
-            <button
-              type="button"
-              autoFocus
-              onClick={() => {
-                answerClose('cancel');
-              }}
-            >
-              {t('form.cancel')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                answerClose('keep');
-              }}
-            >
-              {t('tabs.keep')}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                answerClose('stop');
-              }}
-            >
-              {t('tabs.stop')}
-            </button>
-          </div>
-        </Dialog>
+          {t('tabs.runningBody')}
+        </ConfirmDialog>
       ) : null}
       {question === 'unsaved' ? (
-        <Dialog
+        <ConfirmDialog
           title={t('tabs.unsavedTitle', { name: askingName })}
+          confirm={t('tabs.discard')}
+          tone="danger"
+          onConfirm={() => {
+            answerClose('discard');
+          }}
           onClose={() => {
             answerClose('cancel');
           }}
         >
-          <p>{t(askingTab?.kind === 'form' ? 'tabs.unsavedFormBody' : 'tabs.unsavedBody')}</p>
-          <div className="dialog-actions">
-            <button
-              type="button"
-              autoFocus
-              onClick={() => {
-                answerClose('cancel');
-              }}
-            >
-              {t('form.cancel')}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                answerClose('discard');
-              }}
-            >
-              {t('tabs.discard')}
-            </button>
-          </div>
-        </Dialog>
+          {t(askingTab?.kind === 'form' ? 'tabs.unsavedFormBody' : 'tabs.unsavedBody')}
+        </ConfirmDialog>
       ) : null}
 
       {modal?.kind === 'palette' ? (
@@ -1949,7 +1924,7 @@ export function App() {
                 setModal(undefined);
               }}
             >
-              {t('about.close')}
+              {t('dialog.close')}
             </button>
           </div>
         </Dialog>
@@ -1959,6 +1934,7 @@ export function App() {
           mode="add"
           program={modal.proposal.path}
           workspaceName={workspaceName}
+          categories={categories}
           initial={{
             name: modal.proposal.name,
             ...(modal.proposal.category === undefined ? {} : { category: modal.proposal.category }),
@@ -1992,6 +1968,7 @@ export function App() {
           mode="edit"
           program={modal.tool.program}
           workspaceName={workspaceName}
+          categories={categories}
           initial={{
             name: modal.tool.name,
             ...(modal.tool.category === undefined ? {} : { category: modal.tool.category }),
@@ -2019,105 +1996,59 @@ export function App() {
         />
       ) : null}
       {modal?.kind === 'remove' ? (
-        <Dialog
+        <ConfirmDialog
           title={t('remove.title', { name: modal.tool.name })}
+          confirm={t('remove.confirm')}
+          tone="danger"
+          onConfirm={() => {
+            const { id } = modal.tool;
+            setModal(undefined);
+            void api.removeTool(id).then(reload).catch(report);
+          }}
           onClose={() => {
             setModal(undefined);
           }}
         >
-          <p>{t(modal.tool.scope === 'global' ? 'remove.bodyGlobal' : 'remove.body')}</p>
-          <div className="dialog-actions">
-            <button
-              type="button"
-              autoFocus
-              onClick={() => {
-                setModal(undefined);
-              }}
-            >
-              {t('form.cancel')}
-            </button>
-            <button
-              type="button"
-              className="danger filled"
-              onClick={() => {
-                const { id } = modal.tool;
-                setModal(undefined);
-                void api.removeTool(id).then(reload).catch(report);
-              }}
-            >
-              {t('remove.confirm')}
-            </button>
-          </div>
-        </Dialog>
+          {t(modal.tool.scope === 'global' ? 'remove.bodyGlobal' : 'remove.body')}
+        </ConfirmDialog>
       ) : null}
       {modal?.kind === 'remove-automation' ? (
-        <Dialog
+        <ConfirmDialog
           title={t('automation.removeTitle', { name: modal.automation.name })}
+          confirm={t('automation.removeConfirm')}
+          tone="danger"
+          onConfirm={() => {
+            const { id } = modal.automation;
+            setModal(undefined);
+            removeAutomation(id);
+          }}
           onClose={() => {
             setModal(undefined);
           }}
         >
-          <p>{t('automation.removeBody')}</p>
-          <div className="dialog-actions">
-            <button
-              type="button"
-              autoFocus
-              onClick={() => {
-                setModal(undefined);
-              }}
-            >
-              {t('form.cancel')}
-            </button>
-            <button
-              type="button"
-              className="danger filled"
-              onClick={() => {
-                const { id } = modal.automation;
-                setModal(undefined);
-                removeAutomation(id);
-              }}
-            >
-              {t('automation.removeConfirm')}
-            </button>
-          </div>
-        </Dialog>
+          {t('automation.removeBody')}
+        </ConfirmDialog>
       ) : null}
       {modal?.kind === 'move' ? (
-        <Dialog
+        <ConfirmDialog
           title={t(modal.tool.scope === 'global' ? 'move.toWorkspaceTitle' : 'move.toGlobalTitle', {
             name: modal.tool.name,
           })}
+          confirm={t('move.confirm')}
+          onConfirm={() => {
+            const { id, scope } = modal.tool;
+            setModal(undefined);
+            void api
+              .setToolScope(id, scope === 'global' ? 'workspace' : 'global')
+              .then(reload)
+              .catch(report);
+          }}
           onClose={() => {
             setModal(undefined);
           }}
         >
-          <p>{t(modal.tool.scope === 'global' ? 'move.toWorkspaceBody' : 'move.toGlobalBody')}</p>
-          <div className="dialog-actions">
-            <button
-              type="button"
-              autoFocus
-              onClick={() => {
-                setModal(undefined);
-              }}
-            >
-              {t('form.cancel')}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                const { id, scope } = modal.tool;
-                setModal(undefined);
-                void api
-                  .setToolScope(id, scope === 'global' ? 'workspace' : 'global')
-                  .then(reload)
-                  .catch(report);
-              }}
-            >
-              {t('move.confirm')}
-            </button>
-          </div>
-        </Dialog>
+          {t(modal.tool.scope === 'global' ? 'move.toWorkspaceBody' : 'move.toGlobalBody')}
+        </ConfirmDialog>
       ) : null}
       {modal?.kind === 'create-workspace' ? (
         <WorkspaceNameDialog
@@ -2133,6 +2064,7 @@ export function App() {
         <ImportReview
           detection={modal.detection}
           workspaceName={workspaceName}
+          categories={categories}
           onConfirm={register}
           onClose={() => {
             setModal(undefined);

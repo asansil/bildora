@@ -201,7 +201,9 @@ export const en = {
   'formEditor.addParameter': 'Add parameter',
   'formEditor.newParameter': 'Parameter {number}',
   'formEditor.copyLabel': '{label} copy',
-  'formEditor.rowsHint': 'Click a row to open it. Right-click it to duplicate, move or delete it.',
+  'formEditor.rowsHint':
+    'Click a row to open it. Its ⋯ button, or a right-click, duplicates, moves or deletes it.',
+  'formEditor.rowMore': 'Actions for {name}',
   'formEditor.parameterMenu': 'Parameter {name}',
   'formEditor.moveUp': 'Move up',
   'formEditor.moveDown': 'Move down',
@@ -241,7 +243,7 @@ export const en = {
   'formEditor.helpTextHint': 'Shown under the field.',
   'formEditor.results': 'Results',
   'formEditor.resultsHint':
-    'Everything the blocks after this one can use in an automation, in the order of the pick-whip menu. Running the tool by hand does not use this section.',
+    'What later blocks of an automation can use, in the order of the pick-whip menu. Running the tool by hand ignores it.',
   'formEditor.always': 'Always',
   'formEditor.alwaysHint': 'Every tool has these',
   'formEditor.result': 'Result',
@@ -268,7 +270,7 @@ export const en = {
   'formEditor.addFolder': 'Folder',
   'formEditor.addData': 'Data',
   'formEditor.resultsRowsHint':
-    'Click a result to open it. Right-click it to duplicate, move or delete it.',
+    'Click a result to open it. Its ⋯ button, or a right-click, duplicates, moves or deletes it.',
   'formEditor.resultMenu': 'Result {name}',
   'formEditor.description': 'Description',
   'formEditor.itIs': 'It is',
@@ -328,7 +330,7 @@ export const en = {
     'What the program says it does. Bildora shows this when the tool is added or shared. It does not stop the program from doing other things.',
   'formEditor.answers': 'Console answers',
   'formEditor.answersHint':
-    'Only for programs that stop and ask something in their console. Bildora waits until that text appears, then types the answer and Enter, so the run never waits for a person. Most programs need none.',
+    'Only for programs that stop to ask something in their console. Bildora waits for that text, then types the answer and Enter. Most programs need none.',
   'formEditor.noAnswers': 'No answers.',
   'formEditor.waitFor': 'Wait for this text',
   'formEditor.thenType': 'Then type',
@@ -345,11 +347,10 @@ export const en = {
     'This is the form the tool gets after saving, and the settings its blocks show on the canvas. Values typed here only try it out.',
   'formEditor.addAnswer': 'Add answer',
   'formEditor.answerMenu': 'Answer {number}',
-  'formEditor.deleteAnswer': 'Delete answer {number}',
   'formEditor.answersTypeHint':
     'In Then type, type {brace} to use a parameter: Bildora types its value from the form.',
   'formEditor.answersNoParameters': 'Add a parameter to type its value from the form.',
-  'formEditor.answersRowsHint': "Click an answer's number to duplicate, move or delete it.",
+  'formEditor.answersRowsHint': "An answer's ⋯ button duplicates, moves or deletes it.",
   'formEditor.chipNoParameter': 'There is no parameter named "{name}"',
   'formEditor.chipNoPathVariable': 'This computer has no path variable named "{name}"',
   'formEditor.chipNothing': 'Nothing here is named "{name}". Esc keeps the brace.',
@@ -706,7 +707,10 @@ export const en = {
   'settings.pathVariableName': 'Variable name',
   'settings.pathVariableValue': 'Absolute path',
   'settings.pathVariableAdd': 'Set variable',
-  'settings.pathVariableRemove': 'Remove {name}',
+  'settings.pathVariableRemove': 'Delete {name}',
+  'settings.pathVariableRemoveTitle': 'Delete the path variable {name}?',
+  'settings.pathVariableRemoveBody':
+    'Tools that point through it stop finding their program on this computer until it is set again.',
 
   'problem.invalid': 'Part of this automation cannot be read: {detail}',
   'problem.invalid.fix':
@@ -942,7 +946,7 @@ export const en = {
   'canvas.libraryTools': 'Tools',
   'canvas.libraryControl': 'Control',
   'canvas.libraryHint':
-    'Drag a block onto the canvas, or press it to add it after the selected block. Right-click the canvas to add one there. Hold Shift while dropping to put a block into a connection, or while moving one to take it out of the flow.',
+    'Press a block to add it after the selected one, or drag it onto the canvas. Hold Shift while dropping to put it into a connection.',
   'canvas.libraryNoMatch': 'Nothing matches that search.',
   'canvas.noTools': 'This Workspace has no tools yet.',
   'canvas.settings': 'Block settings',
@@ -1317,7 +1321,7 @@ export const en = {
   'canvas.inputsHint':
     'What the automation asks for when it starts. Blocks use an input by typing = inputs.<name>.',
   'canvas.addInput': 'Add input',
-  'canvas.removeInput': 'Remove input',
+  'canvas.removeInput': 'Delete input',
   'canvas.inputName': 'Name',
   'canvas.inputNameHint': 'Blocks read it as = inputs.{name}.',
   'canvas.inputNameProblem':
@@ -1360,14 +1364,14 @@ export const en = {
   'canvas.ruleAsExpression': 'Write as expression',
   'canvas.ruleAsFields': 'Use fields',
   'canvas.addRule': 'Add a rule',
-  'canvas.removeRule': 'Remove this rule',
+  'canvas.removeRule': 'Delete rule',
   'canvas.switchHint':
     'Cases are checked in order. The first that holds is taken, or Default when none does.',
   'canvas.caseName': 'Case name',
   'canvas.caseNameProblem':
     'Use letters, digits, - or _, start with a letter, and pick a name no other output has.',
   'canvas.addCase': 'Add a case',
-  'canvas.removeCase': 'Remove this case',
+  'canvas.removeCase': 'Delete case',
   'canvas.onFailure': 'If this block fails',
   'canvas.failureStop': 'Stop, or follow the Error output',
   'canvas.errorOutputHint':
@@ -1388,6 +1392,7 @@ export const en = {
   'canvas.stopOthers': 'Stop the other branches',
   'canvas.letFinish': 'Let the other branches finish',
   'canvas.blockPanel': 'About this block',
+  'canvas.lowerPanel': 'Problems, runs and blocks',
   'canvas.tabSettings': 'Settings',
   'canvas.tabOutputs': 'Outputs',
   'canvas.tabData': 'Data',
@@ -1482,7 +1487,6 @@ export const en = {
 
   'about.title': 'About Bildora',
   'about.body': 'A home for your tools and scripts. Version {version}.',
-  'about.close': 'Close',
 
   'banner.dismiss': 'Dismiss',
 
@@ -1500,7 +1504,6 @@ export const en = {
   'test.fieldMissing': '{field}: {reason}. Type a value to test with.',
   'test.warning': 'Real tools will run, and can change files, as in a run.',
   'test.stopWarning': "Don't warn me again",
-  'test.cancel': 'Cancel',
   'test.runBlock': 'Test block',
   'test.runFrom': 'Run from here',
   'test.labelBlock': 'Test of {block}',

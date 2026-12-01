@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
+import { Ellipsis } from 'lucide-react';
 import { t } from '../../shared/i18n/translate.js';
 import { ContextMenu } from '../shell/ContextMenu.js';
 
@@ -114,6 +115,28 @@ export function useEditableRows(
     };
   }
 
+  /**
+   * The ⋯ button beside row `index`, which opens the same menu as a right-click, under itself. A
+   * row that opens on a click needs it to show the menu is there at all.
+   */
+  function moreButton(index: number, name: string) {
+    const label = t('formEditor.rowMore', { name });
+    return (
+      <button
+        type="button"
+        className="icon-button row-more"
+        aria-label={label}
+        aria-haspopup="menu"
+        title={t('canvas.moreActions')}
+        onClick={(event) => {
+          menuUnder(index, event.currentTarget);
+        }}
+      >
+        <Ellipsis className="icon" aria-hidden="true" />
+      </button>
+    );
+  }
+
   /** The open row's right-click menu, named by `label`, or nothing. */
   function rowMenu(label: (index: number) => string) {
     if (menu === undefined || menu.index >= count) return null;
@@ -152,5 +175,5 @@ export function useEditableRows(
     );
   }
 
-  return { open, opened, show, rowProps, rowMenu };
+  return { open, opened, show, rowProps, rowMenu, moreButton };
 }

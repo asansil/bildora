@@ -1,8 +1,10 @@
-import { FileText, Pencil, Play, RefreshCw, Square, Star, TriangleAlert } from 'lucide-react';
+import { Pencil, Play, RefreshCw, Square, Star } from 'lucide-react';
 import { t } from '../../shared/i18n/translate.js';
 import type { RunView, ToolRuntime, ToolView } from '../../shared/ipc-contract.js';
+import { Notice } from '../shell/Notice.js';
 import { ProgramIcon } from '../shell/ProgramIcon.js';
 import { RunStateBadge } from '../shell/RunStateBadge.js';
+import { ToolMoreButton } from './ToolMenu.js';
 import { summarizeRuns } from './run-state.js';
 
 export function failureText(run: RunView, tool: ToolView): string | undefined {
@@ -94,17 +96,20 @@ interface RuntimeWarningProps {
 export function RuntimeWarning({ runtime, onCheckAgain }: RuntimeWarningProps) {
   const { title, body } = runtimeText(runtime);
   return (
-    <div className="notice notice-warning" role="status" data-testid="runtime-warning">
-      <TriangleAlert className="icon" aria-hidden="true" />
-      <div>
-        <strong>{title}</strong>
-        <p>{body}</p>
-      </div>
-      <button type="button" onClick={onCheckAgain}>
-        <RefreshCw className="icon" aria-hidden="true" />
-        {t('runtime.checkAgain')}
-      </button>
-    </div>
+    <Notice
+      tone="warning"
+      role="status"
+      testId="runtime-warning"
+      title={title}
+      action={
+        <button type="button" onClick={onCheckAgain}>
+          <RefreshCw className="icon" aria-hidden="true" />
+          {t('runtime.checkAgain')}
+        </button>
+      }
+    >
+      {body}
+    </Notice>
   );
 }
 
@@ -153,6 +158,13 @@ export function ToolDetails({
             ? { label: t('tool.instances', { count: summary.running.length }) }
             : {})}
         />
+        <ToolMoreButton
+          tool={tool}
+          running={isRunning}
+          onEdit={onEdit}
+          onMove={onMove}
+          onRemove={onRemove}
+        />
       </header>
       <code className="path" title={tool.program}>
         {tool.program}
@@ -178,42 +190,31 @@ export function ToolDetails({
           <Square className="icon" aria-hidden="true" />
           {t('tool.stop')}
         </button>
-        <button type="button" onClick={onEdit}>
-          {t('tool.edit')}
-        </button>
-        <button type="button" disabled={isRunning} onClick={onMove}>
-          {t(tool.scope === 'global' ? 'tool.moveToWorkspace' : 'tool.moveToGlobal')}
-        </button>
-        <button type="button" className="danger" disabled={isRunning} onClick={onRemove}>
-          {t('tool.remove')}
-        </button>
       </div>
 
       {tool.level === 0 ? (
-        <div className="notice" role="status" data-testid="no-form">
-          <FileText className="icon" aria-hidden="true" />
-          <div>
-            <strong>{t('tool.noForm')}</strong>
-            <p>{t('tool.noFormBody')}</p>
-          </div>
-          <button type="button" className="primary" onClick={onCreateForm}>
-            <Pencil className="icon" aria-hidden="true" />
-            {t('tool.createForm')}
-          </button>
-        </div>
+        <Notice
+          role="status"
+          testId="no-form"
+          title={t('tool.noForm')}
+          action={
+            <button type="button" onClick={onCreateForm}>
+              <Pencil className="icon" aria-hidden="true" />
+              {t('tool.createForm')}
+            </button>
+          }
+        >
+          {t('tool.noFormBody')}
+        </Notice>
       ) : null}
       {tool.runtime.status === 'ready' ? null : (
         <RuntimeWarning runtime={tool.runtime} onCheckAgain={onCheckAgain} />
       )}
-      {tool.level === 0 ? null : (
-        <div className="notice" role="status">
-          <p>{t('tool.laterVersion')}</p>
-        </div>
-      )}
+      {tool.level === 0 ? null : <Notice role="status">{t('tool.laterVersion')}</Notice>}
       {failure === undefined ? null : (
-        <div className="notice notice-failed" role="status" data-testid="run-failure">
-          <p>{failure}</p>
-        </div>
+        <Notice tone="failed" role="status" testId="run-failure">
+          {failure}
+        </Notice>
       )}
 
       <dl className="facts">

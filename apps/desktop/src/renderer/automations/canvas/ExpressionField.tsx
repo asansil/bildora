@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { EXPRESSION_FUNCTIONS } from '@bildora/protocol';
 import { t } from '../../../shared/i18n/translate.js';
+import { listKey, useActiveInView } from '../../shell/list-navigation.js';
 import type { ShownValue, ValueChoice } from './values.js';
 
 /** As tall as the suggestion list may grow, in pixels, as the stylesheet caps it. */
@@ -105,6 +106,7 @@ export function ExpressionField({
   const suggestions = open ? suggestionsFor(typed, choices, nameOf) : [];
   const shownLine = problem ?? shownText(shown);
   const showing = suggestions.length > 0;
+  useActiveInView(anchor, showing ? `${listId}-${String(active)}` : undefined);
 
   useLayoutEffect(() => {
     const box = anchor.current?.getBoundingClientRect();
@@ -170,17 +172,17 @@ export function ExpressionField({
                 return;
               }
               if (suggestions.length === 0) return;
-              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              const result = listKey(event.key, active, suggestions.length, { tabAccepts: true });
+              if (result?.kind === 'move') {
                 event.preventDefault();
-                const step = event.key === 'ArrowDown' ? 1 : -1;
-                setActive((active + step + suggestions.length) % suggestions.length);
-              } else if (event.key === 'Enter' || event.key === 'Tab') {
+                setActive(result.index);
+              } else if (result?.kind === 'accept') {
                 const chosen = suggestions[active];
                 if (chosen !== undefined) {
                   event.preventDefault();
                   accept(chosen);
                 }
-              } else if (event.key === 'Escape') {
+              } else if (result?.kind === 'close') {
                 event.preventDefault();
                 event.stopPropagation();
                 setOpen(false);

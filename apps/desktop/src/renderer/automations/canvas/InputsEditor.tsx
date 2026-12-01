@@ -153,7 +153,6 @@ export function InputsEditor({
   };
   return (
     <section className="start-inputs" aria-label={t('canvas.inputs')}>
-      <h3>{t('canvas.inputs')}</h3>
       <p className="field-hint">{t('canvas.inputsHint')}</p>
       {inputs.map((input, index) => (
         <fieldset key={index} className="start-input" data-testid="start-input">
@@ -244,6 +243,7 @@ export function InputsEditor({
             </label>
           </div>
           <button
+            className="danger"
             type="button"
             onClick={() => {
               onChange(inputs.filter((_input, position) => position !== index));

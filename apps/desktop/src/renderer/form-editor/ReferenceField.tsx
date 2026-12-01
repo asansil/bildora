@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { t } from '../../shared/i18n/translate.js';
+import { listKey, useActiveInView } from '../shell/list-navigation.js';
 import {
   exactChoice,
   matchingChoices,
@@ -128,6 +129,7 @@ export function ReferenceField({
   const openAt = closed ? undefined : typed;
   const listed = openAt === undefined ? [] : matchingChoices(openAt.name, choices);
   const open = openAt !== undefined;
+  useActiveInView(field, open && listed.length > 0 ? `${listId}-${String(active)}` : undefined);
 
   function emit(): void {
     const element = field.current;
@@ -163,17 +165,16 @@ export function ReferenceField({
   }
 
   function keyDown(event: KeyboardEvent<HTMLDivElement>): void {
-    if (
-      openAt !== undefined &&
-      listed.length > 0 &&
-      (event.key === 'ArrowDown' || event.key === 'ArrowUp')
-    ) {
+    const result =
+      openAt === undefined
+        ? undefined
+        : listKey(event.key, active, listed.length, { tabAccepts: true });
+    if (result?.kind === 'move') {
       event.preventDefault();
-      const step = event.key === 'ArrowDown' ? 1 : -1;
-      setActive((active + step + listed.length) % listed.length);
+      setActive(result.index);
       return;
     }
-    if (openAt !== undefined && (event.key === 'Enter' || event.key === 'Tab')) {
+    if (result?.kind === 'accept' && openAt !== undefined) {
       const chosen = listed[active];
       if (chosen !== undefined) {
         event.preventDefault();
@@ -181,7 +182,7 @@ export function ReferenceField({
         return;
       }
     }
-    if (open && event.key === 'Escape') {
+    if (open && result?.kind === 'close') {
       event.preventDefault();
       event.stopPropagation();
       setClosed(true);
@@ -264,7 +265,7 @@ export function ReferenceField({
       {openAt === undefined ? null : (
         <ul className="expression-suggestions reference-choices" id={listId} role="listbox">
           {listed.length === 0 ? (
-            <li className="reference-choices-empty" role="presentation">
+            <li className="empty" role="presentation">
               {t('formEditor.chipNothing', { name: openAt.name })}
             </li>
           ) : (

@@ -289,7 +289,7 @@ test('a flow is built from the keyboard alone, with one Tab stop for the canvas'
   async function addWithKeys(label: string): Promise<void> {
     await window.keyboard.press('a');
     await window.keyboard.type(label);
-    await window.keyboard.press('Tab');
+    // The search keeps the keyboard: Enter takes the first block that matches.
     await window.keyboard.press('Enter');
     await expect(canvas).toBeFocused();
   }
@@ -309,7 +309,6 @@ test('a flow is built from the keyboard alone, with one Tab stop for the canvas'
   // C connects the wait's Next output to Report, chosen from the blocks that can follow.
   await window.keyboard.press('c');
   await window.keyboard.type('Report');
-  await window.keyboard.press('Tab');
   await window.keyboard.press('Enter');
   await expect(announcer).toHaveText('Connected Wait1, Next, to Report1');
   await expect(window.locator('.react-flow__edge')).toHaveCount(5);
@@ -455,8 +454,8 @@ test('a Parallel comes alone, its Join is added from the library, and branches a
     await window.keyboard.press('c');
     await expect(window.getByTestId('connect-outputs')).toBeVisible();
     await window.keyboard.press('Enter');
+    // The search keeps the keyboard: Enter takes the first block that matches.
     await window.keyboard.type('Join');
-    await window.keyboard.press('Tab');
     await window.keyboard.press('Enter');
     await expect(canvas).toBeFocused();
   }
@@ -777,7 +776,7 @@ test('a right-click on the canvas opens its menu, which adds where it was asked'
   await window.getByRole('menuitem', { name: /^Search…/ }).click();
   const dialog = window.getByRole('dialog', { name: 'Add here' });
   await window.keyboard.type('Rep');
-  await dialog.getByRole('button', { name: 'Report' }).click();
+  await dialog.getByRole('option', { name: 'Report' }).click();
   await expect(window.getByTestId('canvas-block')).toHaveCount(3);
   await shot(window, 'canvas-menu');
 
@@ -1483,7 +1482,7 @@ test('a connection let go on a block joins it, and Shift+Space adds a block at t
   const dialog = window.getByRole('dialog', { name: 'Add here' });
   await expect(dialog).toBeVisible();
   await window.keyboard.type('Rep');
-  await dialog.getByRole('button', { name: 'Report' }).click();
+  await dialog.getByRole('option', { name: 'Report' }).click();
   await expect(block(window, 'Report1')).toBeVisible();
   const added = await block(window, 'Report1').boundingBox();
   if (added === null) throw new Error('The new block is not drawn');
@@ -2219,7 +2218,7 @@ positions:
 
   await (await canvasMenuBelowStart(window)).getByRole('menuitem', { name: 'Add block' }).click();
   await window.getByRole('menuitem', { name: /^Search…/ }).click();
-  const choice = window.getByTestId('add-choices').getByRole('button', { name: 'Report' });
+  const choice = window.getByTestId('add-choices').getByRole('option', { name: 'Report' });
   await expect(choice.locator('img.program-icon')).toHaveAttribute('src', png);
   await shot(window, 'canvas-program-icons');
 });

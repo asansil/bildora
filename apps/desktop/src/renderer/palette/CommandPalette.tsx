@@ -1,7 +1,8 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { t } from '../../shared/i18n/translate.js';
 import { Dialog } from '../shell/Dialog.js';
+import { listKey, useActiveInView } from '../shell/list-navigation.js';
 import { matchCommands } from './match-commands.js';
 
 export interface Command {
@@ -26,6 +27,8 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
   const id = useId();
   const matches = useMemo(() => matchCommands(commands, query), [commands, query]);
   const selected = matches[Math.min(active, matches.length - 1)];
+  const list = useRef<HTMLUListElement>(null);
+  useActiveInView(list, selected === undefined ? undefined : `${id}-${selected.id}`);
 
   function run(command: Command | undefined): void {
     if (command !== undefined) {
@@ -35,20 +38,12 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
   }
 
   function onKey(event: KeyboardEvent): void {
-    switch (event.key) {
-      case 'ArrowDown':
-        event.preventDefault();
-        setActive((current) => Math.min(current + 1, matches.length - 1));
-        break;
-      case 'ArrowUp':
-        event.preventDefault();
-        setActive((current) => Math.max(current - 1, 0));
-        break;
-      case 'Enter':
-        event.preventDefault();
-        run(selected);
-        break;
-    }
+    const result = listKey(event.key, active, matches.length);
+    // Escape is left to the dialog, which closes the palette.
+    if (result === undefined || result.kind === 'close') return;
+    event.preventDefault();
+    if (result.kind === 'move') setActive(result.index);
+    else run(selected);
   }
 
   return (
@@ -69,14 +64,20 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
         }}
         onKeyDown={onKey}
       />
-      <ul className="palette-list" role="listbox" id={`${id}-list`} aria-label={t('palette.label')}>
+      <ul
+        ref={list}
+        className="palette-list"
+        role="listbox"
+        id={`${id}-list`}
+        aria-label={t('palette.label')}
+      >
         {matches.map((command) => (
           <li
             key={command.id}
             id={`${id}-${command.id}`}
             role="option"
             aria-selected={command === selected}
-            className="palette-item"
+            className="palette-item option"
             onClick={() => {
               run(command);
             }}
@@ -89,7 +90,7 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
           </li>
         ))}
       </ul>
-      {matches.length === 0 ? <p className="palette-empty">{t('palette.empty')}</p> : null}
+      {matches.length === 0 ? <p className="empty">{t('palette.empty')}</p> : null}
       <p className="palette-hint">{t('palette.hint')}</p>
     </Dialog>
   );

@@ -69,7 +69,7 @@ export function AutomationsPanel({
         </li>
       </ul>
       {list.automations.length === 0 ? (
-        <p className="muted panel-hint">{t('automation.empty')}</p>
+        <p className="empty is-panel">{t('automation.empty')}</p>
       ) : null}
       <ul className="nav-list">
         {list.automations.map((item) => {
