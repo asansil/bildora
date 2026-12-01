@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   PERMISSIONS,
   buildToolManifestJsonSchema,
+  isOfferedParameter,
   isValidIdentifier,
+  outputKind,
   toolManifestSchema,
 } from './index.js';
 
@@ -331,6 +333,195 @@ describe('toolManifestSchema', () => {
         expect.stringContaining('unknown parameter'),
       );
     });
+
+    describe('offer', () => {
+      it('accepts a parameter kept from later blocks', () => {
+        expect(issues(withParameters([{ ...text, name: 'a', offer: false }]))).toEqual([]);
+      });
+
+      it('rejects a secret offered to later blocks', () => {
+        const parameter = { ...text, name: 'a', secret: true, offer: true };
+        expect(issues(withParameters([parameter]))).toEqual([
+          'A secret parameter is never offered to later blocks',
+        ]);
+      });
+
+      it('rejects an output that comes from a parameter not offered', () => {
+        const parameters = [{ ...text, name: 'a', offer: false }];
+        expect(issues(withParameters(parameters, [{ name: 'o', param: 'a' }]))).toContainEqual(
+          expect.stringContaining('not offered'),
+        );
+      });
+
+      it('tells which parameters later blocks can read', () => {
+        expect(isOfferedParameter({})).toBe(true);
+        expect(isOfferedParameter({ offer: true })).toBe(true);
+        expect(isOfferedParameter({ offer: false })).toBe(false);
+        expect(isOfferedParameter({ secret: true })).toBe(false);
+      });
+    });
+
+    describe('path outputs', () => {
+      it('accepts a path that names a folder', () => {
+        expect(issues(withParameters([], [{ name: 'out', path: 'out', pick: 'folder' }]))).toEqual(
+          [],
+        );
+      });
+
+      it('rejects a pick that is not a file or a folder', () => {
+        expect(
+          issues(withParameters([], [{ name: 'out', path: 'out', pick: 'drive' }])),
+        ).not.toEqual([]);
+      });
+    });
+
+    describe('CSV outputs', () => {
+      const csv = (changes: object = {}): unknown[] => [
+        {
+          name: 'rows',
+          csv: '{{params.out}}/rows.csv',
+          columns: [
+            { name: 'file', type: 'path', heading: 'File name' },
+            { name: 'size', type: 'integer' },
+          ],
+          ...changes,
+        },
+      ];
+
+      it('accepts columns read by their heading, and fills in the header', () => {
+        expect(issues(withParameters([], csv()))).toEqual([]);
+        expect(toolManifestSchema.parse(withParameters([], csv()))).toMatchObject({
+          outputs: [{ header: true }],
+        });
+        expect(issues(withParameters([], csv({ separator: ';' })))).toEqual([]);
+        expect(issues(withParameters([], csv({ separator: '\t' })))).toEqual([]);
+      });
+
+      it.each([
+        ['no columns', { columns: [] }],
+        ['a list column', { columns: [{ name: 'a', type: 'list' }] }],
+        ['an unknown separator', { separator: ':' }],
+        [
+          'a column named twice',
+          {
+            columns: [
+              { name: 'a', type: 'string' },
+              { name: 'a', type: 'string' },
+            ],
+          },
+        ],
+        [
+          'a heading used twice',
+          {
+            columns: [
+              { name: 'a', type: 'string', heading: 'A' },
+              { name: 'b', type: 'string', heading: 'A' },
+            ],
+          },
+        ],
+        ['a heading when the first row holds data', { header: false }],
+        ['a secret column', { columns: [{ name: 'a', type: 'string', secret: true }] }],
+      ])('rejects %s', (_name, changes) => {
+        expect(issues(withParameters([], csv(changes)))).not.toEqual([]);
+      });
+    });
+
+    describe('key=value outputs', () => {
+      const keyValue = (keys: unknown[]): unknown[] => [
+        { name: 'build', keyValue: 'out/build.properties', keys },
+      ];
+
+      it('accepts keys, written as they are or under another name', () => {
+        const keys = [
+          { name: 'version', type: 'string', key: 'build.version' },
+          { name: 'passed', type: 'boolean' },
+        ];
+        expect(issues(withParameters([], keyValue(keys)))).toEqual([]);
+      });
+
+      it.each([
+        ['no keys', []],
+        [
+          'a name used twice',
+          [
+            { name: 'a', type: 'string' },
+            { name: 'a', type: 'number' },
+          ],
+        ],
+        [
+          'a key the file writes twice',
+          [
+            { name: 'a', type: 'string' },
+            { name: 'b', type: 'string', key: 'a' },
+          ],
+        ],
+        ['a list key', [{ name: 'a', type: 'list' }]],
+      ])('rejects %s', (_name, keys) => {
+        expect(issues(withParameters([], keyValue(keys)))).not.toEqual([]);
+      });
+
+      it('reports a repeated key once', () => {
+        const keys = [
+          { name: 'a', type: 'string' },
+          { name: 'a', type: 'string' },
+        ];
+        expect(issues(withParameters([], keyValue(keys)))).toEqual([
+          'Key "a" is declared more than once',
+        ]);
+      });
+    });
+
+    describe('console outputs', () => {
+      const printed = (values: unknown[]): unknown[] => [{ name: 'stats', console: values }];
+
+      it('accepts values, each after a text', () => {
+        const values = [
+          { name: 'total', type: 'integer', after: 'Total:' },
+          { name: 'report', type: 'path', after: 'Report written to' },
+        ];
+        expect(issues(withParameters([], printed(values)))).toEqual([]);
+      });
+
+      it.each([
+        ['no values', []],
+        ['a value with no text before it', [{ name: 'a', type: 'string' }]],
+        ['an empty text before it', [{ name: 'a', type: 'string', after: '' }]],
+        [
+          'a name used twice',
+          [
+            { name: 'a', type: 'string', after: 'A:' },
+            { name: 'a', type: 'string', after: 'B:' },
+          ],
+        ],
+      ])('rejects %s', (_name, values) => {
+        expect(issues(withParameters([], printed(values)))).not.toEqual([]);
+      });
+    });
+
+    it('tells each kind of output apart', () => {
+      const outputs = [
+        { name: 'a', param: 'p' },
+        { name: 'b', path: 'x' },
+        { name: 'c', json: 'x.json', fields: [{ name: 'f', type: 'string' }] },
+        { name: 'd', csv: 'x.csv', columns: [{ name: 'f', type: 'string' }] },
+        { name: 'e', keyValue: 'x.txt', keys: [{ name: 'f', type: 'string' }] },
+        { name: 'f', console: [{ name: 'f', type: 'string', after: 'F:' }] },
+      ];
+      const manifest = toolManifestSchema.parse(withParameters([{ ...text, name: 'p' }], outputs));
+      expect(manifest.level === 1 && manifest.outputs.map(outputKind)).toEqual([
+        'param',
+        'path',
+        'json',
+        'csv',
+        'keyValue',
+        'console',
+      ]);
+    });
+
+    it('rejects an output that mixes two kinds', () => {
+      const mixed = { name: 'a', csv: 'x.csv', json: 'x.json', columns: [], fields: [] };
+      expect(issues(withParameters([], [mixed]))).not.toEqual([]);
+    });
   });
 });
 
@@ -374,9 +565,26 @@ describe('PERMISSIONS', () => {
 describe('published JSON Schema', () => {
   const validate = new Ajv2020({ strict: false }).compile(buildToolManifestJsonSchema());
 
+  const results = {
+    ...levelOne,
+    parameters: [{ name: 'out', type: 'path', label: 'Output', pick: 'folder', offer: false }],
+    outputs: [
+      { name: 'folder', path: 'out', pick: 'folder' },
+      {
+        name: 'rows',
+        csv: 'out/rows.csv',
+        separator: ';',
+        columns: [{ name: 'a', type: 'string' }],
+      },
+      { name: 'build', keyValue: 'out/b.txt', keys: [{ name: 'v', type: 'string', key: 'b.v' }] },
+      { name: 'stats', console: [{ name: 'total', type: 'integer', after: 'Total:' }] },
+    ],
+  };
+
   it.each([
     ['level 0', levelZero],
     ['level 1', levelOne],
+    ['folder, CSV, key=value and console results', results],
   ])('accepts a %s manifest', (_name, manifest) => {
     expect(validate(manifest)).toBe(true);
   });

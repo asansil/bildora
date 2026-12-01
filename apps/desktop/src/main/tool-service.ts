@@ -25,6 +25,8 @@ import {
   updateToolDetails,
   workspaceScope,
 } from '@bildora/core';
+import { outputKind } from '@bildora/protocol';
+import type { ToolJsonOutput, ToolParamOutput, ToolPathOutput } from '@bildora/protocol';
 import type {
   Detection,
   InstallScope,
@@ -51,12 +53,17 @@ import type {
 
 type DeclaredManifest = Extract<RegisteredTool['manifest'], { level: 1 }>;
 type DeclaredParameter = DeclaredManifest['parameters'][number];
+type ReadOutput = ToolParamOutput | ToolPathOutput | ToolJsonOutput;
+
+/** The outputs core reads after a run. CSV, key=value and console results are not read yet. */
+function readOutputs(manifest: DeclaredManifest): ReadOutput[] {
+  return manifest.outputs.filter((output): output is ReadOutput =>
+    ['param', 'path', 'json'].includes(outputKind(output)),
+  );
+}
 
 /** An output with what it holds, so that the canvas can check what reads it. */
-function viewOfOutput(
-  output: DeclaredManifest['outputs'][number],
-  parameters: readonly DeclaredParameter[],
-): OutputView {
+function viewOfOutput(output: ReadOutput, parameters: readonly DeclaredParameter[]): OutputView {
   const { name, description } = output;
   const base = { name, ...(description === undefined ? {} : { description }) };
   if ('json' in output) {
@@ -123,8 +130,8 @@ async function viewOfTool(tool: RegisteredTool, pathVariables: PathVariables): P
       ? {}
       : {
           parameters: manifest.parameters.map(viewOfParameter),
-          outputs: manifest.outputs.map((output) => output.name),
-          outputDetails: manifest.outputs.map((output) =>
+          outputs: readOutputs(manifest).map((output) => output.name),
+          outputDetails: readOutputs(manifest).map((output) =>
             viewOfOutput(output, manifest.parameters),
           ),
           ...(manifest.stdin === undefined ? {} : { hasScript: true as const }),

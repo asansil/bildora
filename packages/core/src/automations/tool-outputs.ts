@@ -125,6 +125,10 @@ export async function readToolOutputs(
       }
       continue;
     }
+    if (!('path' in output) && !('json' in output)) {
+      // CSV, key=value and console results are not read yet.
+      continue;
+    }
     let path: string;
     try {
       path = outputPath(tool, 'path' in output ? output.path : output.json, run, variables);

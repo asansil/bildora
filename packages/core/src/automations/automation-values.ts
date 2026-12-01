@@ -225,6 +225,8 @@ function nameTypes(context: ValueContext, certain: Guarantee, label: string, rea
     if (!('json' in declared)) {
       if (field !== undefined) throw problem(name, 'output-field-unknown', params);
       if ('path' in declared) return each('path');
+      // CSV, key=value and console results are not read yet.
+      if (!('param' in declared)) throw problem(name, 'reference-output-unknown', params);
       const parameter = manifest.parameters.find(({ name: n }) => n === declared.param);
       return each(parameter?.type === 'path' ? 'path' : 'text');
     }

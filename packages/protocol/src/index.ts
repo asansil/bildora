@@ -7,9 +7,11 @@ export function isSupportedProtocolVersion(version: unknown): boolean {
 }
 
 export {
+  CSV_SEPARATORS,
   MANIFEST_SCHEMA_VERSION,
   OUTPUT_FIELD_TYPES,
   OUTPUT_FIELDS_MAX,
+  OUTPUT_VALUE_TYPES,
   PATH_EXTENSION_PATTERN,
   PATH_EXTENSIONS_MAX,
   PATH_PICKS,
@@ -17,20 +19,33 @@ export {
   STDIN_SCRIPT_MAX_ENTRIES,
   STDIN_TIMEOUT_DEFAULT_SECONDS,
   buildToolManifestJsonSchema,
+  isOfferedParameter,
   isValidIdentifier,
+  outputKind,
   toolManifestSchema,
 } from './manifest.js';
 export type {
+  CsvSeparator,
   PathPick,
   Permission,
   ToolCommand,
+  ToolConsoleOutput,
+  ToolConsoleValue,
+  ToolCsvColumn,
+  ToolCsvOutput,
   ToolJsonOutput,
+  ToolKeyValueKey,
+  ToolKeyValueOutput,
   ToolManifest,
   ToolManifestInput,
   ToolOutput,
   ToolOutputField,
   ToolOutputFieldType,
+  ToolOutputKind,
+  ToolOutputValueType,
   ToolParameter,
+  ToolParamOutput,
+  ToolPathOutput,
   ToolScriptEntry,
 } from './manifest.js';
 export {
