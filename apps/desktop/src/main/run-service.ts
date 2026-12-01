@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { toolKey } from '@bildora/core';
 import type {
-  RecordedParameter,
   RecordedToolRun,
   RegisteredTool,
   RunProgress,
@@ -31,7 +30,7 @@ export interface RunContext {
 }
 
 /** A started run. A recorded one also says what it ran with. */
-type StartedRun = ToolRun & { readonly parameters?: readonly RecordedParameter[] };
+type StartedRun = ToolRun & Partial<Pick<RecordedToolRun, 'parameters' | 'console'>>;
 type StartRun = (tool: RegisteredTool, context: RunContext) => StartedRun | Promise<StartedRun>;
 type OutputListener = (output: RunOutputView) => void;
 
@@ -139,6 +138,7 @@ export class RunService {
       runId,
       parameters: entry.run?.parameters ?? [],
       result: finished,
+      ...(entry.run?.console === undefined ? {} : { console: entry.run.console }),
       cancel: () => {
         this.cancel(runId);
       },

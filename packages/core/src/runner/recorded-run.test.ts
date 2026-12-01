@@ -117,6 +117,8 @@ if (process.env.HANG_TOOL) { process.stdin.resume(); process.stdin.once('data', 
     const record = history.get('work', run.runId);
     expect(record?.output).toContain('TOKEN ••••••');
     expect(JSON.stringify(record)).not.toContain(SECRET);
+    // Later blocks read values from the same text history keeps.
+    expect(await run.console).toBe(record?.output);
     expect(record?.parameters).toContainEqual({ name: 'token', label: 'Token', secret: true });
     history.close();
     for (const file of await readdir(dataDir)) {
@@ -347,5 +349,6 @@ process.stdout.write('GOT ' + answer + '\\n', () => process.exit(answer === '' ?
       level: 0,
       output: '',
     });
+    expect(await run.console).toBeUndefined();
   });
 });

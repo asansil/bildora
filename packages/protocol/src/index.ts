@@ -7,9 +7,12 @@ export function isSupportedProtocolVersion(version: unknown): boolean {
 }
 
 export {
+  CSV_SEPARATORS,
   MANIFEST_SCHEMA_VERSION,
+  NAME_PATTERN,
   OUTPUT_FIELD_TYPES,
   OUTPUT_FIELDS_MAX,
+  OUTPUT_VALUE_TYPES,
   PATH_EXTENSION_PATTERN,
   PATH_EXTENSIONS_MAX,
   PATH_PICKS,
@@ -17,22 +20,44 @@ export {
   STDIN_SCRIPT_MAX_ENTRIES,
   STDIN_TIMEOUT_DEFAULT_SECONDS,
   buildToolManifestJsonSchema,
+  isOfferedParameter,
   isValidIdentifier,
+  outputKind,
+  outputOwnType,
+  outputParts,
   toolManifestSchema,
 } from './manifest.js';
 export type {
+  CsvSeparator,
+  OutputPart,
   PathPick,
   Permission,
   ToolCommand,
+  ToolConsoleOutput,
+  ToolConsoleValue,
+  ToolCsvColumn,
+  ToolCsvOutput,
   ToolJsonOutput,
+  ToolKeyValueKey,
+  ToolKeyValueOutput,
   ToolManifest,
   ToolManifestInput,
   ToolOutput,
   ToolOutputField,
   ToolOutputFieldType,
+  ToolOutputKind,
+  ToolOutputValueType,
   ToolParameter,
+  ToolParamOutput,
+  ToolPathOutput,
   ToolScriptEntry,
 } from './manifest.js';
+export {
+  MANIFEST_PROBLEM_CODES,
+  manifestProblems,
+  problemsOfManifestIssues,
+} from './manifest-problems.js';
+export type { ManifestProblem, ManifestProblemCode } from './manifest-problems.js';
 export {
   isPathVariableName,
   replacePathVariables,

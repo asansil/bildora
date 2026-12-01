@@ -255,6 +255,7 @@ describe('checkAutomation', () => {
       { name: 'count', type: 'integer', label: 'Count', flag: '--count' },
       { name: 'mode', type: 'choice', label: 'Mode', choices: ['a', 'b'], flag: '--mode' },
       { name: 'token', type: 'string', label: 'Token', secret: true, flag: '--token' },
+      { name: 'key', type: 'string', label: 'Key', flag: '--key', offer: false },
     ],
     outputs: [
       { name: 'csv', param: 'out' },
@@ -267,6 +268,16 @@ describe('checkAutomation', () => {
           { name: 'token', type: 'string', secret: true },
         ],
       },
+      {
+        name: 'rows',
+        csv: 'rows.csv',
+        columns: [
+          { name: 'file', type: 'path' },
+          { name: 'size', type: 'integer' },
+        ],
+      },
+      { name: 'build', keyValue: 'build.txt', keys: [{ name: 'version', type: 'string' }] },
+      { name: 'stats', console: [{ name: 'total', type: 'integer', after: 'Total:' }] },
     ],
   };
 
@@ -731,6 +742,50 @@ describe('checkAutomation', () => {
       ]);
     });
 
+    it('reports a link to a setting its tool does not offer to later blocks', async () => {
+      expect(
+        await blockProblems(
+          [step('a', { key: 'abc' }), step('b', { note: link('a.key + "x"') })],
+          chain('a', 'b'),
+        ),
+      ).toEqual(['b: "Note" links to "a.key", which its tool does not offer to later blocks']);
+    });
+
+    it('reads CSV columns as lists, keys and console values by type', async () => {
+      expect(
+        await blockProblems(
+          [
+            step('a'),
+            step('b', {
+              in: link('steps.a.outputs.rows'),
+              count: link('length(steps.a.outputs.rows.size) + steps.a.outputs.stats.total'),
+              note: link('steps.a.outputs.build.version'),
+            }),
+          ],
+          chain('a', 'b'),
+        ),
+      ).toEqual([]);
+      expect(
+        await blockProblems(
+          [
+            step('a'),
+            step('b', {
+              count: link('steps.a.outputs.rows.size'),
+              note: link('steps.a.outputs.stats'),
+              out: '{{steps.a.outputs.stats}}',
+              mode: link('steps.a.outputs.build.nope'),
+            }),
+          ],
+          chain('a', 'b'),
+        ),
+      ).toEqual([
+        'b: The value of "Count" does not fit: it gives a list, and needs a whole number',
+        'b: "Note" reads output "stats" of "a", which holds only its values: read one of them',
+        'b: "stats" reads output "stats" of "a", which holds only its values: read one of them',
+        'b: "Mode" reads field "nope" of output "build" of "a", which it does not declare',
+      ]);
+    });
+
     it('checks rules on values by type', async () => {
       const condition = (rules: object[]) => ({ match: 'all', rules });
       const rule = (read: string, operator: string, value?: unknown) => ({
@@ -865,6 +920,50 @@ describe('checkAutomation', () => {
         'after: The value of "Output" does not fit: it gives a list, and needs a path',
         'after: "Note" reads loop, and this block is not inside a loop',
         'after: "Count" reads loop "For1", which is not around this block',
+      ]);
+    });
+
+    it('goes through the rows of a CSV result, reading each column by its type', async () => {
+      const report = { id: 'report', type: 'run', tool: 'declared', values: { in: 'C:\\in' } };
+      const rowsWiring = [
+        { from: 'start', to: 'report' },
+        { from: 'report', to: 'For1' },
+        { from: 'For1', output: 'body', to: 'a' },
+        { from: 'For1', to: 'after' },
+      ];
+      const through = (expression: string, values: object) =>
+        graph(
+          [
+            report,
+            { ...loop, items: { kind: 'rows', rows: { expression } } },
+            inBody('a', values),
+            after({}),
+          ],
+          rowsWiring,
+        );
+      expect(
+        await messages(
+          through('steps.report.outputs.rows', {
+            in: { expression: 'loop.item.file' },
+            count: { expression: 'For1.item.size + 1' },
+          }),
+        ),
+      ).toEqual([]);
+      expect(
+        await messages(
+          through('steps.report.outputs.rows', {
+            note: { expression: 'loop.item' },
+            count: { expression: 'loop.item.nope' },
+            out: { expression: 'loop.index.file' },
+          }),
+        ),
+      ).toEqual([
+        'a: "Note" reads the row of "For1" as a whole: read one of its columns, as loop.item.<column>',
+        'a: "Count" reads column "nope" of a round of "For1", which has no such column',
+        'a: The value of "Output" reads a wrong name: loop.index.file should read like loop.item, loop.index or loop.folder',
+      ]);
+      expect(await messages(through('steps.report.outputs.result', {}))).toEqual([
+        'For1: The items of "For1" do not fit: they need the rows of one CSV result, as steps.<block>.outputs.<result>',
       ]);
     });
 

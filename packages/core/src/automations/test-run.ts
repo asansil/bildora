@@ -28,7 +28,7 @@ import type { Profile } from '../profiles/profile-store.js';
 import type { RegisteredTool } from '../registry/tool-registry.js';
 import type { PathVariables } from '../runner/expand-paths.js';
 import { automationRunFolder } from '../storage/data-directory.js';
-import { parametersOf } from './automation-values.js';
+import { parametersOf, rowOfText, throughRows } from './automation-values.js';
 import type { OutputValue } from './automation-values.js';
 import { inputsOf } from './automation-inputs.js';
 import type { CallTree } from './call-tree.js';
@@ -298,9 +298,10 @@ export function baseFrame(
     }
     key = key === undefined ? part : `${key}/${part}`;
     folder = join(folder, loop, String(index));
+    const row = throughRows(block) ? rowOfText(item) : undefined;
     frame = recordedFrame(base, key, {
       parent: frame,
-      roundInfo: { loop, item, index, folder, key },
+      roundInfo: { loop, item, index, folder, key, ...(row === undefined ? {} : { row }) },
       open,
     });
   }

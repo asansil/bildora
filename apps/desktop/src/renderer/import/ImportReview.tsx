@@ -17,6 +17,8 @@ interface Row {
   readonly category: string;
   readonly interpreter: string;
   readonly included: boolean;
+  /** Opens the form editor for the program once it is added. */
+  readonly form: boolean;
   readonly alreadyRegistered: boolean;
 }
 
@@ -27,6 +29,7 @@ function rowOf(proposal: ProposalView): Row {
     category: proposal.category ?? '',
     interpreter: proposal.interpreter ?? '',
     included: !proposal.alreadyRegistered,
+    form: false,
     alreadyRegistered: proposal.alreadyRegistered,
   };
 }
@@ -38,6 +41,8 @@ interface ImportReviewProps {
     programs: RegisterTools['programs'],
     manifests: readonly string[],
     scope: ToolScopeChoice,
+    /** The programs, among those added, whose form editor opens after the import. */
+    forms: readonly string[],
   ) => void;
   readonly onClose: () => void;
 }
@@ -104,6 +109,7 @@ export function ImportReview({ detection, workspaceName, onConfirm, onClose }: I
       })),
       manifests,
       scope,
+      included.filter((row) => row.form).map((row) => row.path),
     );
   }
 
@@ -155,6 +161,7 @@ export function ImportReview({ detection, workspaceName, onConfirm, onClose }: I
               <span role="columnheader">{t('form.name')}</span>
               <span role="columnheader">{t('form.category')}</span>
               <span role="columnheader">{t('form.interpreter')}</span>
+              <span role="columnheader">{t('import.form')}</span>
             </div>
             <div className="import-body">
               {rows.map((row) => (
@@ -203,11 +210,26 @@ export function ImportReview({ detection, workspaceName, onConfirm, onClose }: I
                       }}
                     />
                   </span>
+                  <span role="cell">
+                    <label className="import-form">
+                      <input
+                        type="checkbox"
+                        checked={row.form && row.included}
+                        disabled={!row.included}
+                        aria-label={t('import.createFormFor', { name: row.name })}
+                        onChange={(event) => {
+                          change(row.path, { form: event.target.checked });
+                        }}
+                      />
+                      <span aria-hidden="true">{t('import.createForm')}</span>
+                    </label>
+                  </span>
                 </div>
               ))}
             </div>
           </div>
         )}
+        {rows.length === 0 ? null : <p className="field-hint">{t('import.formHint')}</p>}
         {found === 0 ? null : (
           <ScopeChoice scope={scope} workspaceName={workspaceName} onChange={setScope} />
         )}

@@ -148,6 +148,8 @@ const MESSAGES = {
     `"${label}" links to "${source}.${parameter}", and that tool has no such parameter`,
   'link-secret': ({ label, source, parameter }) =>
     `"${label}" links to "${source}.${parameter}", which is secret and cannot be linked`,
+  'link-not-offered': ({ label, source, parameter }) =>
+    `"${label}" links to "${source}.${parameter}", which its tool does not offer to later blocks`,
   // Warnings: the automation runs, but something in it will not work as it reads.
   'output-from-disabled': ({ label, source }) =>
     `"${label}" reads an output of "${source}", which is disabled and will not run`,
@@ -160,6 +162,12 @@ const MESSAGES = {
     `"${label}" reads field "${field}" of output "${output}" of "${source}", which it does not declare`,
   'output-field-secret': ({ label, source, output, field }) =>
     `"${label}" reads field "${field}" of output "${output}" of "${source}", which is secret`,
+  'row-column-needed': ({ label, loop }) =>
+    `"${label}" reads the row of "${loop}" as a whole: read one of its columns, as loop.item.<column>`,
+  'row-column-unknown': ({ label, loop, field }) =>
+    `"${label}" reads column "${field}" of a round of "${loop}", which has no such column`,
+  'output-needs-field': ({ label, source, output }) =>
+    `"${label}" reads output "${output}" of "${source}", which holds only its values: read one of them`,
 } satisfies Record<string, (params: Filled) => string>;
 
 export type AutomationProblemCode = keyof typeof MESSAGES;

@@ -343,6 +343,11 @@ const forItemsSchema = z.discriminatedUnion('kind', [
     kind: z.literal('count'),
     count: z.union([z.int().min(0).max(LOOP_ROUNDS_MAX), expressionSchema]),
   }),
+  /**
+   * The rows of a CSV result, named as `steps.<block>.outputs.<result>`. Each round's item is a row,
+   * whose columns read as `loop.item.<column>`.
+   */
+  z.strictObject({ kind: z.literal('rows'), rows: expressionSchema }),
 ]);
 
 /** Runs the blocks inside it once per item. Its body starts at its `body` output. */

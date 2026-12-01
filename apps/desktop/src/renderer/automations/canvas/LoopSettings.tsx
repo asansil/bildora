@@ -72,7 +72,11 @@ function RoundFailure<Block extends LoopBlock>({
  * The items of a new kind, keeping what can be kept. A list needs its expression first, so it has
  * none until one is written.
  */
-function itemsOfKind(kind: ForItems['kind'], current: ForItems): ForItems | undefined {
+function itemsOfKind(
+  kind: ForItems['kind'],
+  current: ForItems,
+  rows: readonly ValueChoice[],
+): ForItems | undefined {
   if (kind === current.kind) return current;
   switch (kind) {
     case 'count':
@@ -81,6 +85,11 @@ function itemsOfKind(kind: ForItems['kind'], current: ForItems): ForItems | unde
       return undefined;
     case 'folder':
       return { kind, folder: '' };
+    case 'rows': {
+      // The first rows on offer, or none until a tool leaves some.
+      const [first] = rows;
+      return first === undefined ? undefined : { kind, rows: { expression: first.expression } };
+    }
   }
 }
 
@@ -121,9 +130,15 @@ export function ForSettings({
   const patternId = useId();
   const subfoldersId = useId();
   const { items } = block;
-  /** The kind chosen, which a list keeps before its expression is written. */
+  /** The kind chosen, which a list keeps before its expression is written, and rows before any. */
   const [kind, setKind] = useState(items.kind);
-  if (kind !== items.kind && kind !== 'list') setKind(items.kind);
+  if (kind !== items.kind && kind !== 'list' && kind !== 'rows') setKind(items.kind);
+  /** The CSV results this For can go through: those read once, before it. */
+  const rowChoices = choices.filter(
+    (choice) => choice.rows === true && choice.group === 'result' && choice.block !== block.id,
+  );
+  const rowsText = items.kind === 'rows' ? items.rows.expression : '';
+  const rowsLabel = t('canvas.loopItemsRows');
   const setItems = (next: ForItems): void => {
     setKind(next.kind);
     onChange({ ...block, items: next });
@@ -153,9 +168,10 @@ export function ForSettings({
             { value: 'count', label: t('canvas.loopKindCount') },
             { value: 'list', label: t('canvas.loopKindList') },
             { value: 'folder', label: t('canvas.loopKindFolder') },
+            { value: 'rows', label: t('canvas.loopKindRows') },
           ]}
           onChange={(chosen) => {
-            const next = itemsOfKind(chosen, items);
+            const next = itemsOfKind(chosen, items, rowChoices);
             if (next === undefined) setKind(chosen);
             else setItems(next);
           }}
@@ -226,6 +242,37 @@ export function ForSettings({
               onUnlink={() => undefined}
             />
           </WithPickWhip>
+        ) : null}
+        {kind === 'rows' ? (
+          rowChoices.length === 0 && items.kind !== 'rows' ? (
+            <p className="field-hint" data-testid="loop-rows-none">
+              {t('canvas.loopRowsNone')}
+            </p>
+          ) : (
+            <>
+              <Select
+                label={rowsLabel}
+                value={rowsText}
+                options={[
+                  // One that is no longer on offer stays shown, so the problem below makes sense.
+                  ...(rowsText !== '' &&
+                  !rowChoices.some(({ expression }) => expression === rowsText)
+                    ? [{ value: rowsText, label: rowsText }]
+                    : []),
+                  ...rowChoices.map((choice) => ({
+                    value: choice.expression,
+                    label: `${nameOf(choice.block ?? '')} › ${choice.label}`,
+                  })),
+                ]}
+                onChange={(expression) => {
+                  setItems({ kind: 'rows', rows: { expression } });
+                }}
+              />
+              {problems.has(block.id) ? (
+                <p className="field-problem">{problems.get(block.id)}</p>
+              ) : null}
+            </>
+          )
         ) : null}
         {kind === 'folder' && items.kind === 'folder' ? (
           <>

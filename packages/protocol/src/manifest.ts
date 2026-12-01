@@ -94,6 +94,8 @@ const parameterFields = {
   env: z.string().regex(ENVIRONMENT_NAME_PATTERN).optional(),
   /** Hands the value over only through the console script, never as an argument. */
   stdin: z.boolean().default(false),
+  /** `false` keeps the value from later blocks. Offered when left out, unless it is secret. */
+  offer: z.boolean().optional(),
 };
 
 const parameterSchema = z.discriminatedUnion('type', [
@@ -110,7 +112,11 @@ const parameterSchema = z.discriminatedUnion('type', [
       ...pathFields,
       default: z.string().optional(),
     })
-    .refine(pathFieldsFit, { message: PATH_FOLDER_EXTENSIONS, path: ['extensions'] }),
+    .refine(pathFieldsFit, {
+      message: PATH_FOLDER_EXTENSIONS,
+      path: ['extensions'],
+      params: { problem: 'folder-extensions' },
+    }),
   z.strictObject({
     ...parameterFields,
     type: z.literal('integer'),
@@ -143,7 +149,7 @@ const outputFields = {
   description: nonEmpty.optional(),
 };
 
-/** Fields a JSON output can declare. */
+/** Fields a JSON output can declare, and columns, keys or console values for the other formats. */
 export const OUTPUT_FIELDS_MAX = 100;
 
 /** Types a field of a JSON output can have. A list holds text, such as file names. */
@@ -156,6 +162,12 @@ export const OUTPUT_FIELD_TYPES = [
   'list',
 ] as const;
 
+/** Types a CSV column, a `key=value` key or a console value can have: one value each, never a list. */
+export const OUTPUT_VALUE_TYPES = ['string', 'path', 'integer', 'number', 'boolean'] as const;
+
+/** Separators a CSV output can name. Left out, Bildora finds it from the file. */
+export const CSV_SEPARATORS = [',', ';', '\t', '|'] as const;
+
 const outputFieldSchema = z.strictObject({
   name: z.string().regex(NAME_PATTERN),
   type: z.enum(OUTPUT_FIELD_TYPES),
@@ -164,9 +176,34 @@ const outputFieldSchema = z.strictObject({
   secret: z.boolean().default(false),
 });
 
+const valueFields = {
+  name: z.string().regex(NAME_PATTERN),
+  type: z.enum(OUTPUT_VALUE_TYPES),
+  description: nonEmpty.optional(),
+};
+
+const csvColumnSchema = z.strictObject({
+  ...valueFields,
+  /** The column's name in the first row, when it is not a valid name. Only with a header. */
+  heading: nonEmpty.optional(),
+});
+
+const keyValueKeySchema = z.strictObject({
+  ...valueFields,
+  /** The key as the file writes it, when it is not a valid name. */
+  key: nonEmpty.optional(),
+});
+
+const consoleValueSchema = z.strictObject({
+  ...valueFields,
+  /** Literal text that comes before the value on its line. The last line that has it counts. */
+  after: nonEmpty,
+});
+
 const outputSchema = z.union([
   z.strictObject({ ...outputFields, param: z.string().regex(NAME_PATTERN) }),
-  z.strictObject({ ...outputFields, path: nonEmpty }),
+  /** A path the tool writes to. Names a file when `pick` is left out. */
+  z.strictObject({ ...outputFields, path: nonEmpty, pick: z.enum(PATH_PICKS).optional() }),
   /**
    * A JSON file the tool writes, holding one object with these fields. Bildora reads it after the
    * tool ends. A relative path is read from the tool's folder, and it may use path variables.
@@ -176,7 +213,86 @@ const outputSchema = z.union([
     json: nonEmpty,
     fields: z.array(outputFieldSchema).min(1).max(OUTPUT_FIELDS_MAX),
   }),
+  /** A CSV file the tool writes, read after it ends like a JSON output. */
+  z.strictObject({
+    ...outputFields,
+    csv: nonEmpty,
+    /** Whether the first row names the columns rather than holding data. */
+    header: z.boolean().default(true),
+    separator: z.enum(CSV_SEPARATORS).optional(),
+    columns: z.array(csvColumnSchema).min(1).max(OUTPUT_FIELDS_MAX),
+  }),
+  /** A file of `key=value` lines the tool writes, read after it ends like a JSON output. */
+  z.strictObject({
+    ...outputFields,
+    keyValue: nonEmpty,
+    keys: z.array(keyValueKeySchema).min(1).max(OUTPUT_FIELDS_MAX),
+  }),
+  /** Values the tool prints in its console, each after a text, read after it ends. */
+  z.strictObject({
+    ...outputFields,
+    console: z.array(consoleValueSchema).min(1).max(OUTPUT_FIELDS_MAX),
+  }),
 ]);
+
+type Output = z.output<typeof outputSchema>;
+
+/** The kinds of output, named by the key that sets each apart. */
+export type ToolOutputKind = 'param' | 'path' | 'json' | 'csv' | 'keyValue' | 'console';
+
+/** Tells which kind an output is. */
+export function outputKind(output: Output): ToolOutputKind {
+  if ('param' in output) return 'param';
+  if ('path' in output) return 'path';
+  if ('json' in output) return 'json';
+  if ('csv' in output) return 'csv';
+  if ('keyValue' in output) return 'keyValue';
+  return 'console';
+}
+
+/** A value an output gives later blocks besides itself: a JSON field, a column, a key or a value. */
+export interface OutputPart {
+  readonly name: string;
+  /** A CSV column is a list, one text per row. */
+  readonly type: (typeof OUTPUT_FIELD_TYPES)[number];
+  readonly secret: boolean;
+  readonly description?: string;
+}
+
+/** The values an output gives later blocks besides itself, in the order it declares them. */
+export function outputParts(output: Output): readonly OutputPart[] {
+  const part = (
+    { name, description }: { readonly name: string; readonly description?: string | undefined },
+    type: OutputPart['type'],
+    secret = false,
+  ): OutputPart => ({ name, type, secret, ...(description === undefined ? {} : { description }) });
+  if ('json' in output) return output.fields.map((field) => part(field, field.type, field.secret));
+  if ('csv' in output) return output.columns.map((column) => part(column, 'list'));
+  if ('keyValue' in output) return output.keys.map((key) => part(key, key.type));
+  if ('console' in output) return output.console.map((value) => part(value, value.type));
+  return [];
+}
+
+/**
+ * What an output itself holds: the path it names or the file it read, or for a `param` output the
+ * parameter's value. Values read from the console have no file, so the output itself holds nothing.
+ */
+export function outputOwnType(
+  output: Output,
+  parameters: readonly { readonly name: string; readonly type: string }[],
+): 'path' | 'text' | undefined {
+  if ('console' in output) return undefined;
+  if (!('param' in output)) return 'path';
+  return parameters.find(({ name }) => name === output.param)?.type === 'path' ? 'path' : 'text';
+}
+
+/** Whether later blocks can read a parameter's value. A secret never reaches them. */
+export function isOfferedParameter(parameter: {
+  readonly offer?: boolean | undefined;
+  readonly secret?: boolean;
+}): boolean {
+  return parameter.offer !== false && parameter.secret !== true;
+}
 
 /** One answer of a console script: wait for `expect` in the output, then type `send` and Enter. */
 const scriptEntrySchema = z.strictObject({
@@ -241,6 +357,7 @@ function checkScript(manifest: DeclaredManifest, context: z.RefinementCtx): void
         code: 'custom',
         path: [...path, 'timeout'],
         message: 'A time limit needs an expect text to wait for',
+        params: { problem: 'timeout-without-expect' },
       });
     }
     for (const reference of findUnknownParameterReferences(entry.send)) {
@@ -248,6 +365,7 @@ function checkScript(manifest: DeclaredManifest, context: z.RefinementCtx): void
         code: 'custom',
         path: [...path, 'send'],
         message: `"${reference}" is not a reference an answer can use`,
+        params: { problem: 'answer-reference-invalid', reference },
       });
     }
     for (const name of findParameterReferences(entry.send)) {
@@ -257,6 +375,7 @@ function checkScript(manifest: DeclaredManifest, context: z.RefinementCtx): void
           code: 'custom',
           path: [...path, 'send'],
           message: `Answer refers to unknown parameter "${name}"`,
+          params: { problem: 'answer-unknown-parameter', name },
         });
       }
     }
@@ -271,15 +390,57 @@ function checkScript(manifest: DeclaredManifest, context: z.RefinementCtx): void
         code: 'custom',
         path: ['parameters', index, 'stdin'],
         message: `Parameter "${parameter.name}" is marked stdin, but the manifest has no stdin script`,
+        params: { problem: 'stdin-without-script', name: parameter.name },
       });
     } else if (!answered.has(parameter.name)) {
       context.addIssue({
         code: 'custom',
         path: ['parameters', index, 'stdin'],
         message: `Parameter "${parameter.name}" is marked stdin, but no answer refers to it`,
+        params: { problem: 'stdin-without-answer', name: parameter.name },
       });
     }
   });
+}
+
+/** The key that names the file or folder an output reads, if it reads one. */
+function outputFileKey(output: Output): 'path' | 'json' | 'csv' | 'keyValue' | undefined {
+  const kind = outputKind(output);
+  return kind === 'param' || kind === 'console' ? undefined : kind;
+}
+
+/**
+ * A result's file may hold `{{params.<name>}}`, read from what the run recorded: the parameter must
+ * exist, and must not be secret, since a run records no value for a secret.
+ */
+function checkOutputFile(
+  output: Output,
+  parameters: DeclaredManifest['parameters'],
+  path: readonly (string | number)[],
+  context: z.RefinementCtx,
+): void {
+  const key = outputFileKey(output);
+  if (key === undefined) return;
+  const file = (output as Record<string, unknown>)[key];
+  if (typeof file !== 'string') return;
+  for (const name of new Set(findParameterReferences(file))) {
+    const parameter = parameters.find((item) => item.name === name);
+    if (parameter === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: [...path, key],
+        message: `Output "${output.name}" names its file with unknown parameter "${name}"`,
+        params: { problem: 'path-unknown-parameter', name },
+      });
+    } else if (parameter.type === 'string' && parameter.secret) {
+      context.addIssue({
+        code: 'custom',
+        path: [...path, key],
+        message: `Output "${output.name}" cannot name its file with secret parameter "${name}", whose value no run keeps`,
+        params: { problem: 'path-secret-parameter', name },
+      });
+    }
+  }
 }
 
 /** Adds the rules a JSON Schema cannot state, which the published schema therefore leaves out. */
@@ -294,6 +455,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
       code: 'custom',
       path: ['parameters'],
       message: `Parameter "${name}" is declared more than once`,
+      params: { problem: 'parameter-duplicate', name },
     });
   }
   for (const name of findDuplicates(outputs.map((output) => output.name))) {
@@ -301,6 +463,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
       code: 'custom',
       path: ['outputs'],
       message: `Output "${name}" is declared more than once`,
+      params: { problem: 'output-duplicate', name },
     });
   }
 
@@ -311,6 +474,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
       code: 'custom',
       path: ['parameters'],
       message: `Environment variable "${name}" is used more than once`,
+      params: { problem: 'env-duplicate', name },
     });
   }
 
@@ -324,6 +488,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
         code: 'custom',
         path: [...path, 'stdin'],
         message: 'A parameter marked stdin reaches the tool only through the script',
+        params: { problem: 'stdin-with-flag' },
       });
     }
     if (parameter.env !== undefined && parameter.flag !== undefined) {
@@ -331,6 +496,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
         code: 'custom',
         path: [...path, 'env'],
         message: 'A parameter reaches the tool as a flag or as a variable, not both',
+        params: { problem: 'flag-and-env' },
       });
     }
     if (parameter.type === 'string' && parameter.secret && parameter.default !== undefined) {
@@ -338,6 +504,15 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
         code: 'custom',
         path: [...path, 'default'],
         message: 'A secret parameter cannot have a default, because manifests are shared',
+        params: { problem: 'secret-default' },
+      });
+    }
+    if (parameter.type === 'string' && parameter.secret && parameter.offer === true) {
+      context.addIssue({
+        code: 'custom',
+        path: [...path, 'offer'],
+        message: 'A secret parameter is never offered to later blocks',
+        params: { problem: 'secret-offered' },
       });
     }
     if (
@@ -349,6 +524,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
         code: 'custom',
         path: [...path, 'default'],
         message: `Default "${parameter.default}" is not one of the choices`,
+        params: { problem: 'default-not-a-choice', value: parameter.default },
       });
     }
     if (parameter.flag === undefined && parameter.env === undefined && !parameter.stdin) {
@@ -357,6 +533,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
           code: 'custom',
           path,
           message: 'A required positional parameter cannot follow an optional one',
+          params: { problem: 'positional-order' },
         });
       }
       sawOptionalPositional ||= !parameter.required;
@@ -364,23 +541,81 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
   });
 
   outputs.forEach((output, index) => {
-    if ('json' in output) {
-      for (const name of findDuplicates(output.fields.map((field) => field.name))) {
+    const path = ['outputs', index];
+    checkOutputFile(output, parameters, path, context);
+    const reported = new Set<string>();
+    const reportDuplicates = (key: string, names: readonly string[], what: string): void => {
+      for (const name of findDuplicates(names)) {
+        if (reported.has(`${what} ${name}`)) continue;
+        reported.add(`${what} ${name}`);
         context.addIssue({
           code: 'custom',
-          path: ['outputs', index, 'fields'],
-          message: `Field "${name}" is declared more than once`,
+          path: [...path, key],
+          message: `${what} "${name}" is declared more than once`,
+          params: { problem: 'part-duplicate', part: what.toLowerCase(), name },
         });
       }
+    };
+
+    if ('json' in output) {
+      reportDuplicates(
+        'fields',
+        output.fields.map(({ name }) => name),
+        'Field',
+      );
       output.fields.forEach((field, position) => {
         if (field.secret && field.type !== 'string') {
           context.addIssue({
             code: 'custom',
-            path: ['outputs', index, 'fields', position, 'secret'],
+            path: [...path, 'fields', position, 'secret'],
             message: `Field "${field.name}" cannot be secret: only text fields can`,
+            params: { problem: 'part-secret-type', name: field.name },
           });
         }
       });
+      return;
+    }
+    if ('csv' in output) {
+      const { columns } = output;
+      reportDuplicates(
+        'columns',
+        columns.map(({ name }) => name),
+        'Column',
+      );
+      reportDuplicates(
+        'columns',
+        columns.flatMap(({ heading }) => heading ?? []),
+        'Heading',
+      );
+      columns.forEach((column, position) => {
+        if (!output.header && column.heading !== undefined) {
+          context.addIssue({
+            code: 'custom',
+            path: [...path, 'columns', position, 'heading'],
+            message: `Column "${column.name}" has a heading, but the first row holds data`,
+            params: { problem: 'heading-without-header', name: column.name },
+          });
+        }
+      });
+      return;
+    }
+    if ('keyValue' in output) {
+      // A key the file writes as it is shares its name, so both must be unique together.
+      const written = output.keys.map(({ name, key }) => key ?? name);
+      reportDuplicates(
+        'keys',
+        output.keys.map(({ name }) => name),
+        'Key',
+      );
+      reportDuplicates('keys', written, 'Key');
+      return;
+    }
+    if ('console' in output) {
+      reportDuplicates(
+        'console',
+        output.console.map(({ name }) => name),
+        'Value',
+      );
       return;
     }
     if (!('param' in output)) {
@@ -390,14 +625,23 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
     if (parameter === undefined) {
       context.addIssue({
         code: 'custom',
-        path: ['outputs', index, 'param'],
+        path: [...path, 'param'],
         message: `Output refers to unknown parameter "${output.param}"`,
+        params: { problem: 'param-output-unknown', name: output.param },
       });
     } else if (parameter.type === 'string' && parameter.secret) {
       context.addIssue({
         code: 'custom',
-        path: ['outputs', index, 'param'],
+        path: [...path, 'param'],
         message: `Output cannot come from secret parameter "${output.param}"`,
+        params: { problem: 'param-output-secret', name: output.param },
+      });
+    } else if (parameter.offer === false) {
+      context.addIssue({
+        code: 'custom',
+        path: [...path, 'param'],
+        message: `Output cannot come from parameter "${output.param}", which is not offered to later blocks`,
+        params: { problem: 'param-output-not-offered', name: output.param },
       });
     }
   });
@@ -407,9 +651,19 @@ export type ToolManifest = z.output<typeof toolManifestSchema>;
 export type ToolManifestInput = z.input<typeof toolManifestSchema>;
 export type ToolParameter = z.output<typeof parameterSchema>;
 export type ToolOutput = z.output<typeof outputSchema>;
+export type ToolParamOutput = Extract<ToolOutput, { param: string }>;
+export type ToolPathOutput = Extract<ToolOutput, { path: string }>;
 export type ToolJsonOutput = Extract<ToolOutput, { json: string }>;
+export type ToolCsvOutput = Extract<ToolOutput, { csv: string }>;
+export type ToolKeyValueOutput = Extract<ToolOutput, { keyValue: string }>;
+export type ToolConsoleOutput = Extract<ToolOutput, { console: unknown }>;
 export type ToolOutputField = z.output<typeof outputFieldSchema>;
 export type ToolOutputFieldType = (typeof OUTPUT_FIELD_TYPES)[number];
+export type ToolOutputValueType = (typeof OUTPUT_VALUE_TYPES)[number];
+export type ToolCsvColumn = z.output<typeof csvColumnSchema>;
+export type ToolKeyValueKey = z.output<typeof keyValueKeySchema>;
+export type ToolConsoleValue = z.output<typeof consoleValueSchema>;
+export type CsvSeparator = (typeof CSV_SEPARATORS)[number];
 export type ToolCommand = z.output<typeof commandSchema>;
 export type ToolScriptEntry = z.output<typeof scriptEntrySchema>;
 

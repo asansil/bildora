@@ -6,7 +6,7 @@ An automation repeats work with a loop, and reuses another automation with a Run
 
 A loop is a frame around the blocks it repeats, its body. The frame has the input, Next and Error like any block. Just under its header, on the left, the **body** port starts the body: its line runs down to the first block inside. A block put into a frame whose body starts nowhere yet is joined to it on its own. The blocks inside run once per round, one round at a time, and the flow goes on through Next once every round has ended.
 
-- **For** runs its body once per item: each item of a list, such as an output value or an expression; each file of a folder that matches a pattern, such as `*.pdf`, sorted by name, with or without subfolders; or a number of times. It takes at most 1000 items, and more fail the block before the first round.
+- **For** runs its body once per item: each item of a list, such as an output value or an expression; each file of a folder that matches a pattern, such as `*.pdf`, sorted by name, with or without subfolders; each row of a CSV file a tool wrote, as **Each row of a result** (see [Returning values from a tool](tool-outputs.md#csv)); or a number of times. It takes at most 1000 items, and more fail the block before the first round.
 - **While** checks its condition before each round, and runs the body while it holds, so it may run no rounds at all. Its maximum number of rounds, up to 1000, is required, and reaching it with the condition still holding fails the block, so a loop never runs forever. An optional wait between rounds lets it wait until something is ready.
 
 Loops nest: a frame can hold another loop.
@@ -42,12 +42,13 @@ An expression written by hand opens as one rule per part of its `and` or `or` ch
 
 ### Values inside a loop
 
-| Name          | What it reads                                                        |
-| ------------- | -------------------------------------------------------------------- |
-| `loop.item`   | The round's item: a list item, a file's path, or the round's number  |
-| `loop.index`  | The round's number, from 1                                           |
-| `loop.folder` | A folder of the round's own, inside the run's folder                 |
-| `For1.item`   | The same for any loop around the block, by its name, in nested loops |
+| Name                 | What it reads                                                              |
+| -------------------- | -------------------------------------------------------------------------- |
+| `loop.item`          | The round's item: a list item, a file's path, or the round's number        |
+| `loop.item.<column>` | A column of the round's row, with its type, when the For goes through rows |
+| `loop.index`         | The round's number, from 1                                                 |
+| `loop.folder`        | A folder of the round's own, inside the run's folder                       |
+| `For1.item`          | The same for any loop around the block, by its name, in nested loops       |
 
 `run.folder` stays the same for the whole run. A block inside a loop reads the blocks before the loop, and only the current round of the blocks inside it.
 
@@ -124,7 +125,7 @@ connections:
   - { from: While1, to: Report1 }
 ```
 
-For takes `items` of kind `list` (with `list`, an expression), `folder` (with `folder`, and optional `pattern` and `subfolders`) or `count` (with `count`, a number or an expression). While takes its `condition` as an expression. An automation holds up to 200 blocks, those inside loops included.
+For takes `items` of kind `list` (with `list`, an expression), `folder` (with `folder`, and optional `pattern` and `subfolders`), `count` (with `count`, a number or an expression) or `rows` (with `rows`, the expression `steps.<block>.outputs.<result>` of a CSV result). While takes its `condition` as an expression. An automation holds up to 200 blocks, those inside loops included.
 
 A frame made bigger keeps its size with the loop's position:
 

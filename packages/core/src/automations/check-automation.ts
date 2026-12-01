@@ -7,9 +7,12 @@ import {
   endGuarantee,
   findStepOutputReferences,
   findUnknownReferences,
+  forSource,
   guarantees,
   isExpressionValue,
   acceptsOperator,
+  outputOwnType,
+  outputParts,
   typeOfParameter,
   typeWord,
 } from '@bildora/protocol';
@@ -38,6 +41,7 @@ import {
   loopsBetween,
   parametersOf,
   readerOf,
+  rowsSourceOf,
 } from './automation-values.js';
 import type { Found, Reader, ValueContext } from './automation-values.js';
 import { leafTree } from './call-tree.js';
@@ -89,9 +93,12 @@ function checkReferences(
       const params = { label: output, source: step, output, field: field ?? '' };
       if (declared === undefined) {
         problems.push(found('reference-output-unknown', params));
-      } else if (field !== undefined) {
-        const known =
-          'json' in declared ? declared.fields.find(({ name }) => name === field) : undefined;
+      } else if (field === undefined) {
+        if (outputOwnType(declared, manifest.parameters) === undefined) {
+          problems.push(found('output-needs-field', params));
+        }
+      } else {
+        const known = outputParts(declared).find(({ name }) => name === field);
         if (known === undefined) problems.push(found('output-field-unknown', params));
         else if (known.secret) problems.push(found('output-field-secret', params));
       }
@@ -174,15 +181,28 @@ function checkItems(
 ): readonly Found[] {
   const { items } = block;
   const label = block.id;
-  const source =
-    items.kind === 'list' ? items.list : items.kind === 'folder' ? items.folder : items.count;
+  if (items.kind === 'rows') {
+    const checked = checkExpression(context, certain, items.rows.expression, label, reader);
+    // One CSV result, read once: not a list of them gathered after another loop.
+    if (checked.type === undefined || (checked.type === 'path' && rowsSourceOf(context, block))) {
+      return checked.problems;
+    }
+    return [
+      ...checked.problems,
+      found('loop-items-type', {
+        label,
+        detail: 'they need the rows of one CSV result, as steps.<block>.outputs.<result>',
+      }),
+    ];
+  }
+  const source = forSource(block);
   if (!isExpressionValue(source)) {
     return typeof source === 'string'
       ? checkReferences(context, certain, source, label, reader)
       : [];
   }
   const checked = checkExpression(context, certain, source.expression, label, reader);
-  const wanted: Record<typeof items.kind, (type: ValueType) => boolean> = {
+  const wanted: Record<Exclude<typeof items.kind, 'rows'>, (type: ValueType) => boolean> = {
     list: (type) => type === 'list',
     folder: (type) => type === 'path' || type === 'text',
     count: (type) => type === 'integer',

@@ -9,6 +9,7 @@ import {
   PATH_PICKS,
 } from '@bildora/protocol';
 import type {
+  ToolManifest,
   AutomationBlock,
   AutomationConnection,
   AutomationGroup,
@@ -16,7 +17,11 @@ import type {
   AutomationPosition,
   AutomationProblemCode,
   AutomationProblemParams,
+  ManifestProblemCode,
   PathPick,
+  ToolCsvColumn,
+  ToolKeyValueKey,
+  ToolOutputField,
 } from '@bildora/protocol';
 
 /** Longest path Windows accepts. */
@@ -85,6 +90,123 @@ export const pickPathSchema = z.strictObject({
 
 /** What Browse asks the user for. */
 export type PathRequest = z.infer<typeof pickPathSchema>;
+
+/** The formats a result can be filled from a sample file in. */
+export const SAMPLE_FORMATS = ['json', 'csv', 'keyValue'] as const;
+export const readSampleSchema = z.strictObject({ format: z.enum(SAMPLE_FORMATS) });
+export type SampleFormat = (typeof SAMPLE_FORMATS)[number];
+
+/** Most fields a form preview may hold, and the longest text one may hold. */
+const PREVIEW_FIELDS_MAX = 500;
+const PREVIEW_TEXT_MAX = 32_768;
+
+/**
+ * A form editor's draft, which may not be a valid manifest yet, and what its preview form holds.
+ * Secrets never come here: the preview sends a stand-in for them.
+ */
+export const formPreviewSchema = z.strictObject({
+  manifest: z.record(z.string(), z.unknown()),
+  form: z
+    .record(
+      z.string().max(PREVIEW_TEXT_MAX),
+      z.union([z.string().max(PREVIEW_TEXT_MAX), z.boolean()]),
+    )
+    .refine((form) => Object.keys(form).length <= PREVIEW_FIELDS_MAX),
+});
+
+/** A form editor's draft, checked as the manifest it would write. */
+export const formProblemsSchema = z.strictObject({
+  manifest: z.record(z.string(), z.unknown()),
+});
+
+/** The `tool.yaml` a form editor opened, as it read it, so that saving keeps its comments. */
+const openedFormSchema = z.strictObject({
+  path: z.string().min(1).max(PREVIEW_TEXT_MAX),
+  text: z.string().max(1024 * 1024),
+});
+export type OpenedFormView = z.infer<typeof openedFormSchema>;
+
+/** What a form editor starts from. */
+export interface FormOpenView {
+  readonly manifest: ToolManifest;
+  /** The file beside the program, when the editor opened it rather than Bildora's copy. */
+  readonly opened?: OpenedFormView;
+}
+
+/** A form editor's draft to save beside its program, and the file it opened, if any. */
+export const formSaveSchema = z.strictObject({
+  toolId: z.string().min(1).max(128),
+  manifest: z.record(z.string(), z.unknown()),
+  opened: openedFormSchema.optional(),
+  /** Writes over a `tool.yaml` the editor did not open, once the person said Replace. */
+  replace: z.boolean().optional(),
+});
+export type FormSaveInput = z.infer<typeof formSaveSchema>;
+
+/**
+ * What saving did: wrote the file, found one there the editor did not open, or found no folder
+ * to put it in, because the program is a plain name or names a path variable with no value.
+ */
+export type FormSaveView =
+  | { readonly status: 'saved'; readonly path: string; readonly text: string }
+  | { readonly status: 'exists'; readonly path: string }
+  | { readonly status: 'no-folder' };
+
+/** A form editor asking to open the `tool.yaml` beside its draft's program instead. */
+export const formOpenFileSchema = z.strictObject({
+  toolId: z.string().min(1).max(128),
+  manifest: z.record(z.string(), z.unknown()),
+});
+export type FormOpenFileInput = z.infer<typeof formOpenFileSchema>;
+
+/**
+ * That file as the editor's new start, or why it is not this tool's form: gone, not a valid
+ * manifest (`detail` says why), a level 0 one, another tool's (`detail` is its id) or another
+ * program's (`detail` is its file name).
+ */
+export type FormOpenFileView =
+  | {
+      readonly status: 'opened';
+      readonly manifest: ToolManifest;
+      readonly opened: OpenedFormView;
+    }
+  | {
+      readonly status: 'refused';
+      readonly refused: 'missing' | 'unreadable' | 'level-0' | 'other-tool' | 'other-program';
+      readonly detail?: string;
+    };
+
+/** Something wrong in a form editor's draft, where it is and what it names. */
+export interface FormProblemView {
+  readonly code: ManifestProblemCode;
+  readonly path: readonly (string | number)[];
+  readonly params: Readonly<Record<string, string>>;
+}
+
+/** The file a draft would write, and the command line its form would start, once it is valid. */
+export interface FormPreviewView {
+  readonly text: string;
+  readonly command?: {
+    readonly commandLine: string;
+    readonly environment: readonly (readonly [string, string])[];
+  };
+}
+
+/** What a sample file suggests a result declares, each value with the type it seems to have. */
+export type SampleItems =
+  | { readonly format: 'json'; readonly fields: readonly ToolOutputField[] }
+  | {
+      readonly format: 'csv';
+      readonly header: boolean;
+      readonly columns: readonly ToolCsvColumn[];
+    }
+  | { readonly format: 'keyValue'; readonly keys: readonly ToolKeyValueKey[] };
+
+/** A sample file the user chose: what it suggests, or what is wrong with it. */
+export type SampleView = { readonly file: string } & (
+  | { readonly items: SampleItems; readonly skipped: readonly string[] }
+  | { readonly problem: string }
+);
 export const detectPathsSchema = z.strictObject({
   paths: z.array(pathSchema).min(1).max(DROPPED_PATHS_MAX),
 });
@@ -377,18 +499,33 @@ export interface ParameterView {
   /** For a file, the extensions Browse lets the user choose. Any when left out. */
   readonly extensions?: readonly string[];
   readonly secret?: boolean;
+  /** Set when the tool keeps the value from later blocks, which cannot link to it. */
+  readonly offer?: false;
   /** How the value reaches the tool, which matters for a secret. */
   readonly delivery: 'argument' | 'environment' | 'script';
 }
 
-/** A declared output: a path, a parameter's value, or a JSON file with typed fields. */
+/**
+ * A declared output: a path, a parameter's value, a file with typed values (JSON, CSV or
+ * `key=value`), or values the tool prints in its console.
+ */
 export interface OutputView {
   readonly name: string;
   readonly description?: string;
-  /** What the output itself holds: a path, or text for a parameter that is not a path. */
-  readonly type: 'path' | 'text';
-  /** Present for a JSON output. */
+  /**
+   * What the output itself holds: a path, or text for a parameter that is not a path. Absent for
+   * values read from the console, which only offer each value.
+   */
+  readonly type?: 'path' | 'text';
+  /** Set when the output's path names a folder. */
+  readonly pick?: 'folder';
+  /** The JSON fields, CSV columns (each a list), keys or console values. */
   readonly fields?: readonly OutputFieldView[];
+  /**
+   * Set for a CSV output, which a For can go through: its columns with the type of one value each,
+   * as a round's row holds them. Its fields hold the same columns as lists.
+   */
+  readonly columns?: readonly OutputFieldView[];
 }
 
 export interface OutputFieldView {

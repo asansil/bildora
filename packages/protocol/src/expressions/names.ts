@@ -27,9 +27,15 @@ export function isLoopValue(name: string): name is LoopValue {
 export type NameTarget =
   /**
    * The value set in another block: `convert.file`. When that block is a loop around the reader,
-   * as in `For1.item`, it reads that loop's round instead, which only the caller can tell.
+   * as in `For1.item`, it reads that loop's round instead, which only the caller can tell. A loop
+   * through the rows of a CSV reads a column of its row: `For1.item.size`.
    */
-  | { readonly kind: 'link'; readonly block: string; readonly parameter: string }
+  | {
+      readonly kind: 'link';
+      readonly block: string;
+      readonly parameter: string;
+      readonly column?: string;
+    }
   /** An input of the automation: `inputs.file`. */
   | { readonly kind: 'input'; readonly name: string }
   /**
@@ -55,8 +61,11 @@ export type NameTarget =
   | { readonly kind: 'run-folder' }
   /** A path variable of this computer: `paths.data`. */
   | { readonly kind: 'path-variable'; readonly name: string }
-  /** The round of the nearest loop around the block: `loop.item`. */
-  | { readonly kind: 'loop'; readonly value: LoopValue };
+  /**
+   * The round of the nearest loop around the block: `loop.item`. In a loop through the rows of a
+   * CSV, a column of the round's row: `loop.item.size`.
+   */
+  | { readonly kind: 'loop'; readonly value: LoopValue; readonly column?: string };
 
 /**
  * Says what a name points at, throwing an `ExpressionError` when it has the wrong shape. Whether the
@@ -98,15 +107,29 @@ export function targetOf(name: NameNode): NameTarget {
     case 'paths':
       if (second === undefined || third !== undefined) throw wrong('paths.data');
       return { kind: 'path-variable', name: second };
-    case 'loop':
-      if (second === undefined || !isLoopValue(second) || third !== undefined) {
+    case 'loop': {
+      const column = rowColumn(name.parts);
+      if (second === undefined || !isLoopValue(second) || (third !== undefined && !column)) {
         throw wrong('loop.item, loop.index or loop.folder');
       }
-      return { kind: 'loop', value: second };
+      return { kind: 'loop', value: second, ...(third === undefined ? {} : { column: third }) };
+    }
     default:
-      if (second === undefined || third !== undefined) throw wrong('convert.file');
-      return { kind: 'link', block: head, parameter: second };
+      if (second === undefined || (third !== undefined && !rowColumn(name.parts))) {
+        throw wrong('convert.file');
+      }
+      return {
+        kind: 'link',
+        block: head,
+        parameter: second,
+        ...(third === undefined ? {} : { column: third }),
+      };
   }
+}
+
+/** Whether a name reads a column of a row, as `loop.item.size` or `For1.item.size`. */
+function rowColumn(parts: readonly string[]): boolean {
+  return parts.length === 3 && parts[1] === 'item';
 }
 
 const PARSED_CACHE_LIMIT = 500;
@@ -149,7 +172,7 @@ export type ExpressionPlace =
   | { readonly kind: 'value'; readonly parameter: string }
   /** A value for an input of the automation a Run automation block calls. */
   | { readonly kind: 'input'; readonly input: string }
-  /** What a For goes through: its list, its folder or its number of times. */
+  /** What a For goes through: its list, its folder, its number of times or its rows. */
   | { readonly kind: 'items' }
   /** The yes/no expression a While checks before each round. */
   | { readonly kind: 'condition' }
@@ -202,6 +225,8 @@ export function forSource(block: Extract<AutomationBlock, { type: 'for' }>): Blo
       return items.folder;
     case 'count':
       return items.count;
+    case 'rows':
+      return items.rows;
   }
 }
 
@@ -440,6 +465,9 @@ export function editBlockExpressions<Block extends AutomationBlock>(
       }
       if (items.kind === 'folder') {
         return { ...block, items: { ...items, folder: value(items.folder) ?? items.folder } };
+      }
+      if (items.kind === 'rows') {
+        return { ...block, items: { ...items, rows: { expression: edit(items.rows.expression) } } };
       }
       return isExpressionValue(items.count)
         ? { ...block, items: { ...items, count: { expression: edit(items.count.expression) } } }

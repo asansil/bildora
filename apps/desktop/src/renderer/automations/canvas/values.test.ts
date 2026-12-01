@@ -39,6 +39,7 @@ const tool: ToolView = {
     parameter('width', 'integer', { default: 640 }),
     parameter('token', 'string', { secret: true }),
     parameter('fast', 'boolean'),
+    parameter('license', 'string', { offer: false }),
   ],
   outputs: ['result'],
   outputDetails: [
@@ -151,6 +152,91 @@ describe('linked values while editing', () => {
     ]);
     // A block never offers its own settings, and results only of blocks that always finish first.
     expect(valueChoices(context, 'convert').some(({ block }) => block === 'convert')).toBe(false);
+  });
+
+  it('offers a folder, the rows and columns of a CSV, keys and console values', () => {
+    const report: ToolView = {
+      ...tool,
+      id: 'acme.report',
+      outputDetails: [
+        { name: 'folder', type: 'path', pick: 'folder' },
+        {
+          name: 'rows',
+          type: 'path',
+          fields: [
+            { name: 'file', type: 'list' },
+            { name: 'size', type: 'list' },
+          ],
+          columns: [
+            { name: 'file', type: 'path' },
+            { name: 'size', type: 'integer' },
+          ],
+        },
+        { name: 'build', type: 'path', fields: [{ name: 'version', type: 'string' }] },
+        { name: 'stats', fields: [{ name: 'total', type: 'integer' }] },
+      ],
+    };
+    const withReport: ValueContext = {
+      ...context,
+      blocks: [...blocks, { id: 'report', type: 'run', tool: 'acme.report' }],
+      connections: [...context.connections, { from: 'check', to: 'report', output: 'true' }],
+      tools: [tool, report],
+    };
+    const after: ValueContext = {
+      ...withReport,
+      blocks: [...withReport.blocks, { id: 'last', type: 'run', tool: 'acme.convert' }],
+      connections: [...withReport.connections, { from: 'report', to: 'last' }],
+    };
+    const results = valueChoices(after, 'last', 'integer').filter(
+      ({ block, group }) => block === 'report' && group === 'result',
+    );
+    expect(
+      results.map(({ expression, type, pick, fits }) => [expression, type, pick, fits]),
+    ).toEqual([
+      ['steps.report.outputs.folder', 'path', 'folder', false],
+      ['steps.report.outputs.rows', 'path', undefined, false],
+      ['length(steps.report.outputs.rows.file)', 'integer', undefined, true],
+      ['steps.report.outputs.rows.file', 'list', undefined, false],
+      ['steps.report.outputs.rows.size', 'list', undefined, false],
+      ['steps.report.outputs.build', 'path', undefined, false],
+      ['steps.report.outputs.build.version', 'text', undefined, false],
+      ['steps.report.outputs.stats.total', 'integer', undefined, true],
+    ]);
+    expect(expressionType(after, 'steps.report.outputs.stats.total')).toBe('integer');
+    expect(expressionType(after, 'steps.report.outputs.stats')).toBeUndefined();
+    expect(results.find(({ expression }) => expression.endsWith('.rows'))?.rows).toBe(true);
+
+    // A For through those rows offers each column of its row, with the column's own type.
+    const rowsLoop: ValueContext = {
+      ...after,
+      blocks: [
+        ...after.blocks,
+        {
+          id: 'For1',
+          type: 'for',
+          items: { kind: 'rows', rows: { expression: 'steps.report.outputs.rows' } },
+        },
+        { id: 'inside', type: 'run', tool: 'acme.convert', loop: 'For1' },
+      ],
+      connections: [
+        ...after.connections,
+        { from: 'last', to: 'For1' },
+        { from: 'For1', output: 'body', to: 'inside' },
+      ],
+    };
+    const roundValues = valueChoices(rowsLoop, 'inside', 'integer').filter(
+      ({ group }) => group === 'loop',
+    );
+    expect(roundValues.map(({ expression, type }) => [expression, type])).toEqual([
+      ['loop.item.file', 'path'],
+      ['loop.item.size', 'integer'],
+      ['loop.index', 'integer'],
+      ['loop.folder', 'path'],
+    ]);
+    expect(expressionType(rowsLoop, 'loop.item.size', 'inside')).toBe('integer');
+    expect(expressionType(rowsLoop, 'For1.item.file', 'inside')).toBe('path');
+    expect(expressionType(rowsLoop, 'loop.item', 'inside')).toBeUndefined();
+    expect(expressionType(rowsLoop, 'loop.item.nope', 'inside')).toBeUndefined();
   });
 
   it('works out the type of what a rule reads', () => {

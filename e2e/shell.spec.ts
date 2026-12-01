@@ -355,7 +355,7 @@ test('a tool already added starts excluded on import', async () => {
 
   const review = window.getByTestId('import-review');
   await expect(review).toContainText('Already added');
-  await expect(review.getByRole('checkbox')).not.toBeChecked();
+  await expect(review.getByRole('checkbox', { name: 'Import Tool' })).not.toBeChecked();
   await expect(review.getByRole('button', { name: /^Import/ })).toBeDisabled();
 });
 
@@ -658,4 +658,177 @@ test('the PTY runner works inside Electron', async () => {
   expect(report.electron).toBeDefined();
   expect(report.result).toMatchObject({ status: 'completed', exitCode: 0 });
   expect(report.output).toContain('ARGS ["one"]');
+});
+
+test('a tool without a form opens the form editor from its view, its menu and the palette', async () => {
+  const program = join(folder, 'resize.bat');
+  await writeFile(program, '@echo off\r\n');
+  const session = await launchShell();
+  await addTool(session, program, 'Resize Images', 'Images');
+  const { window } = session;
+  const formTab = window.getByRole('tab', { name: /^Form · Resize Images/ });
+  const editor = window.getByTestId('form-editor');
+
+  await expect(window.getByTestId('no-form')).toContainText('No form yet');
+  await window.getByRole('button', { name: 'Create form…' }).click();
+  await expect(formTab).toHaveAttribute('aria-selected', 'true');
+  await expect(editor.getByLabel('Name')).toHaveValue('Resize Images');
+  await expect(editor.getByLabel('Category')).toHaveValue('Images');
+  await expect(editor).toContainText(join(folder, 'tool.yaml'));
+
+  // A change marks the tab, and closing it asks first.
+  await editor.getByLabel('Name').fill('Resize');
+  await expect(window.getByRole('tab', { name: 'Form · Resize Images, unsaved' })).toBeVisible();
+  await window.keyboard.press('Control+w');
+  await expect(window.getByRole('dialog')).toContainText(
+    'The form has changes that are not saved.',
+  );
+  await window.getByRole('button', { name: 'Discard' }).click();
+  await expect(formTab).toHaveCount(0);
+
+  await categoryButton(window, 'Images').click();
+  await window
+    .getByRole('complementary')
+    .getByRole('button', { name: 'Resize Images' })
+    .click({ button: 'right' });
+  await window.getByRole('menuitem', { name: 'Create form…' }).click();
+  await expect(formTab).toHaveAttribute('aria-selected', 'true');
+  await expect(editor.getByLabel('Name')).toHaveValue('Resize Images');
+  await window.keyboard.press('Control+w');
+  await expect(formTab).toHaveCount(0);
+
+  await window.keyboard.press('Control+k');
+  await window.keyboard.type('create form');
+  await expect(window.getByRole('option')).toHaveCount(1);
+  await window.keyboard.press('Enter');
+  await expect(formTab).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the import review opens the form editor for each program ticked in its Form column', async () => {
+  const source = join(folder, 'scripts');
+  await mkdir(source);
+  await writeFile(join(source, 'one.bat'), '@echo off\r\n');
+  await writeFile(join(source, 'two.bat'), '@echo off\r\n');
+  const session = await launchShell();
+  await stubPicker(session.app, [source]);
+  const { window } = session;
+
+  await window.getByRole('button', { name: 'Import from folder' }).click();
+  const review = window.getByTestId('import-review');
+  await review.getByRole('checkbox', { name: 'Create a form for Two' }).check();
+  await review.getByRole('button', { name: 'Import 2 tools' }).click();
+
+  await expect(window.getByRole('tab', { name: 'Form · Two' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(window.getByTestId('form-editor').getByLabel('Name')).toHaveValue('Two');
+  await expect(window.getByRole('tab', { name: /^Form · One/ })).toHaveCount(0);
+});
+
+test('Save writes the form beside the program, registers it and opens the tool with its form', async () => {
+  const program = join(folder, 'resize.bat');
+  await writeFile(program, '@echo off\r\n');
+  const session = await launchShell();
+  await addTool(session, program, 'Resize Images', 'Images');
+  const { window } = session;
+  const editor = window.getByTestId('form-editor');
+  const formTab = window.getByRole('tab', { name: /^Form · / });
+  const manifest = join(folder, 'tool.yaml');
+
+  await window.getByRole('button', { name: 'Create form…' }).click();
+  await editor.getByText('More: id, version and programs it leaves running').click();
+  await expect(editor.getByLabel('Id', { exact: true })).toHaveAttribute('readonly', '');
+  await editor.getByLabel('Name').fill('Resize');
+  await editor.getByRole('button', { name: 'Save' }).click();
+
+  // The editor closes and the tool's tab shows the form it now has.
+  await expect(formTab).toHaveCount(0);
+  await expect(window.getByRole('heading', { name: 'Resize', level: 1 })).toBeVisible();
+  await expect(window.getByTestId('tool-notice')).toHaveText(
+    `Saved ${manifest}. Resize now has a form.`,
+  );
+  await expect(window.getByRole('button', { name: 'Edit form…' })).toBeVisible();
+  const text = await readFile(manifest, 'utf8');
+  expect(text).toContain('name: Resize\n');
+  expect(text).toContain('level: 1\n');
+  expect(text).toContain('program: resize.bat\n');
+
+  // A comment written by hand stays when the editor saves the file it opened.
+  await writeFile(manifest, `# Kept by hand.\n${text}`);
+  await window.getByRole('button', { name: 'Edit form…' }).click();
+  await expect(editor.getByLabel('Name')).toHaveValue('Resize');
+  await editor.getByLabel('Description').fill('Makes images smaller.');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(formTab).toHaveCount(0);
+  await expect(window.getByTestId('tool-notice')).toHaveText(
+    `Saved ${manifest}. The form of Resize is updated.`,
+  );
+  await expect(window.getByText('Makes images smaller.')).toBeVisible();
+  const edited = await readFile(manifest, 'utf8');
+  expect(edited).toMatch(/^# Kept by hand\.\n/);
+  expect(edited).toContain('description: Makes images smaller.\n');
+});
+
+test('a tool.yaml the editor did not open asks first: Cancel, Open that file or Replace', async () => {
+  const other = join(folder, 'other');
+  await mkdir(other);
+  const crop = join(other, 'crop.bat');
+  await writeFile(crop, '@echo off\r\n');
+  const manifest = join(other, 'tool.yaml');
+  const broken = '# Not a form yet.\nschemaVersion: 1\n';
+  await writeFile(manifest, broken);
+  const session = await launchShell();
+  await addTool(session, crop, 'Crop');
+  const { window } = session;
+  const editor = window.getByTestId('form-editor');
+  const dialog = window.getByRole('dialog', { name: 'Replace the existing tool.yaml?' });
+
+  await window.getByRole('button', { name: 'Create form…' }).click();
+  await editor.getByText('More: id, version and programs it leaves running').click();
+  const id = await editor.getByLabel('Id', { exact: true }).inputValue();
+  await editor.getByLabel('Description').fill('Cuts images.');
+
+  // Cancel leaves the file and the draft as they were.
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toContainText(`${manifest} is already there`);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(editor.getByLabel('Description')).toHaveValue('Cuts images.');
+  expect(await readFile(manifest, 'utf8')).toBe(broken);
+
+  // A file that is not a form cannot be opened, and says why.
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await dialog.getByRole('button', { name: 'Open that file' }).click();
+  await expect(editor.getByTestId('form-save-note')).toContainText(
+    `${manifest} cannot be opened as a form`,
+  );
+
+  // This tool's form, written by hand, opens in place of the draft and keeps its comment.
+  await writeFile(
+    manifest,
+    `# Written by hand.\nschemaVersion: 1\nid: ${id}\nname: Crop by hand\nversion: 1.0.0\nlevel: 1\nrun:\n  program: crop.bat\n`,
+  );
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await dialog.getByRole('button', { name: 'Open that file' }).click();
+  await expect(editor.getByLabel('Name')).toHaveValue('Crop by hand');
+  await expect(editor.getByLabel('Description')).toHaveValue('');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(window.getByTestId('tool-notice')).toHaveText(
+    `Saved ${manifest}. Crop by hand now has a form.`,
+  );
+  expect(await readFile(manifest, 'utf8')).toMatch(/^# Written by hand\.\n/);
+
+  // Replace writes the form over a file that is someone else's.
+  await writeFile(manifest, broken);
+  await window.getByRole('button', { name: 'Edit form…' }).click();
+  await editor.getByLabel('Name').fill('Crop');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await dialog.getByRole('button', { name: 'Replace' }).click();
+  await expect(window.getByTestId('tool-notice')).toHaveText(
+    `Saved ${manifest}. The form of Crop is updated.`,
+  );
+  const replaced = await readFile(manifest, 'utf8');
+  expect(replaced).not.toContain('#');
+  expect(replaced).toContain('name: Crop\n');
 });

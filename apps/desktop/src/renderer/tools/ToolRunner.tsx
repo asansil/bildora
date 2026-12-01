@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { History, Play, Square } from 'lucide-react';
+import { CircleCheck, History, Pencil, Play, Square } from 'lucide-react';
 import { t } from '../../shared/i18n/translate.js';
 import type {
   ParameterView,
@@ -35,6 +35,8 @@ interface ToolRunnerProps {
   readonly onRun: (request: RunRequest) => void;
   readonly onStop: (runId: string) => void;
   readonly onEdit: () => void;
+  /** Opens the form editor on this tool's form. */
+  readonly onEditForm: () => void;
   readonly onRemove: () => void;
   readonly onMove: () => void;
   readonly onCheckAgain: () => void;
@@ -49,6 +51,8 @@ interface ToolRunnerProps {
   readonly onAnswerWithScriptChange?: (answer: boolean) => void;
   /** Told whether the form differs from what its profile, or the defaults, would fill in. */
   readonly onDirty?: (dirty: boolean) => void;
+  /** A short note under the header, such as the form editor saying where it saved the form. */
+  readonly notice?: string;
 }
 
 /** A level 1 tool in the work area: its generated form, saved profiles and live console. */
@@ -58,6 +62,7 @@ export function ToolRunner({
   onRun,
   onStop,
   onEdit,
+  onEditForm,
   onRemove,
   onMove,
   onCheckAgain,
@@ -66,6 +71,7 @@ export function ToolRunner({
   onToggleFavorite,
   onError,
   onUsed,
+  notice,
   answerWithScript = false,
   onAnswerWithScriptChange,
   onDirty,
@@ -221,6 +227,12 @@ export function ToolRunner({
       {tool.description === undefined ? null : (
         <p className="tool-description">{tool.description}</p>
       )}
+      {notice === undefined ? null : (
+        <div className="notice notice-done" role="status" data-testid="tool-notice">
+          <CircleCheck className="icon" aria-hidden="true" />
+          <span>{notice}</span>
+        </div>
+      )}
       {tool.runtime.status === 'ready' ? null : (
         <RuntimeWarning runtime={tool.runtime} onCheckAgain={onCheckAgain} />
       )}
@@ -294,6 +306,10 @@ export function ToolRunner({
         >
           <Square className="icon" aria-hidden="true" />
           {t('tool.stop')}
+        </button>
+        <button type="button" onClick={onEditForm}>
+          <Pencil className="icon" aria-hidden="true" />
+          {t('tool.editForm')}
         </button>
         <button type="button" onClick={onHistory}>
           <History className="icon" aria-hidden="true" />
