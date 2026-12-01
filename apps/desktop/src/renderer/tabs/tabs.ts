@@ -1,6 +1,9 @@
 import type { LayoutUpdate, WorkspaceLayoutView } from '../../shared/ipc-contract.js';
 
-export type TabKind = 'tool' | 'automation' | 'history';
+export type TabKind = 'tool' | 'automation' | 'history' | 'form';
+
+/** The kinds a Workspace stores. A form editor is scratch work until it saves its file. */
+type StoredKind = Exclude<TabKind, 'form'>;
 
 /** Names what a tab shows. History has a single tab, so it has no id. */
 export interface TabRef {
@@ -77,6 +80,11 @@ export function open(state: TabState, ref: TabRef, options: { readonly pin: bool
   const activeIndex = state.tabs.findIndex((tab) => tab.key === state.activeKey);
   const at = activeIndex === -1 ? state.tabs.length : activeIndex + 1;
   return withActive([...state.tabs.slice(0, at), created, ...state.tabs.slice(at)], key);
+}
+
+/** Opens the form editor of a tool, pinned, as the editor is never a passing look. */
+export function openForm(state: TabState, toolId: string): TabState {
+  return open(state, { kind: 'form', id: toolId }, { pin: true });
 }
 
 /** Opens a tab for a new automation, which has no id until it is saved. */
@@ -206,10 +214,14 @@ export function fromLayout(layout: WorkspaceLayoutView | undefined): TabState {
   return withActive(tabs, known ? layout?.activeTab : tabs[0]?.key);
 }
 
-/** What the Workspace stores. Drafts stay out, and so does an active tab that is one. */
+function isStored(tab: Tab): tab is Tab & { readonly kind: StoredKind } {
+  return !tab.draft && tab.kind !== 'form';
+}
+
+/** What the Workspace stores. Drafts and form editors stay out, and so does an active one. */
 export function toLayout(state: TabState): Pick<LayoutUpdate, 'tabs' | 'activeTab'> {
   // Any number can be open, but the Workspace keeps the first ones, as main accepts no more.
-  const stored = state.tabs.filter(({ draft }) => !draft).slice(0, STORED_TABS_MAX);
+  const stored = state.tabs.filter(isStored).slice(0, STORED_TABS_MAX);
   const active = stored.find((tab) => tab.key === state.activeKey);
   return {
     tabs: stored.map(({ kind, id, preview }) =>

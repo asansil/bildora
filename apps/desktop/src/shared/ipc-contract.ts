@@ -16,7 +16,11 @@ import type {
   AutomationPosition,
   AutomationProblemCode,
   AutomationProblemParams,
+  ManifestProblemCode,
   PathPick,
+  ToolCsvColumn,
+  ToolKeyValueKey,
+  ToolOutputField,
 } from '@bildora/protocol';
 
 /** Longest path Windows accepts. */
@@ -85,6 +89,66 @@ export const pickPathSchema = z.strictObject({
 
 /** What Browse asks the user for. */
 export type PathRequest = z.infer<typeof pickPathSchema>;
+
+/** The formats a result can be filled from a sample file in. */
+export const SAMPLE_FORMATS = ['json', 'csv', 'keyValue'] as const;
+export const readSampleSchema = z.strictObject({ format: z.enum(SAMPLE_FORMATS) });
+export type SampleFormat = (typeof SAMPLE_FORMATS)[number];
+
+/** Most fields a form preview may hold, and the longest text one may hold. */
+const PREVIEW_FIELDS_MAX = 500;
+const PREVIEW_TEXT_MAX = 32_768;
+
+/**
+ * A form editor's draft, which may not be a valid manifest yet, and what its preview form holds.
+ * Secrets never come here: the preview sends a stand-in for them.
+ */
+export const formPreviewSchema = z.strictObject({
+  manifest: z.record(z.string(), z.unknown()),
+  form: z
+    .record(
+      z.string().max(PREVIEW_TEXT_MAX),
+      z.union([z.string().max(PREVIEW_TEXT_MAX), z.boolean()]),
+    )
+    .refine((form) => Object.keys(form).length <= PREVIEW_FIELDS_MAX),
+});
+
+/** A form editor's draft, checked as the manifest it would write. */
+export const formProblemsSchema = z.strictObject({
+  manifest: z.record(z.string(), z.unknown()),
+});
+
+/** Something wrong in a form editor's draft, where it is and what it names. */
+export interface FormProblemView {
+  readonly code: ManifestProblemCode;
+  readonly path: readonly (string | number)[];
+  readonly params: Readonly<Record<string, string>>;
+}
+
+/** The file a draft would write, and the command line its form would start, once it is valid. */
+export interface FormPreviewView {
+  readonly text: string;
+  readonly command?: {
+    readonly commandLine: string;
+    readonly environment: readonly (readonly [string, string])[];
+  };
+}
+
+/** What a sample file suggests a result declares, each value with the type it seems to have. */
+export type SampleItems =
+  | { readonly format: 'json'; readonly fields: readonly ToolOutputField[] }
+  | {
+      readonly format: 'csv';
+      readonly header: boolean;
+      readonly columns: readonly ToolCsvColumn[];
+    }
+  | { readonly format: 'keyValue'; readonly keys: readonly ToolKeyValueKey[] };
+
+/** A sample file the user chose: what it suggests, or what is wrong with it. */
+export type SampleView = { readonly file: string } & (
+  | { readonly items: SampleItems; readonly skipped: readonly string[] }
+  | { readonly problem: string }
+);
 export const detectPathsSchema = z.strictObject({
   paths: z.array(pathSchema).min(1).max(DROPPED_PATHS_MAX),
 });

@@ -47,7 +47,7 @@ import type {
   ScheduleStatusView,
   TestPlanView,
 } from '../shared/ipc-contract.js';
-import { viewOfParameter } from './tool-service.js';
+import { viewOfParameter } from '../shared/parameter-view.js';
 import type { ServiceRunRequest } from './run-service.js';
 import type { ScheduleService } from './schedule-service.js';
 

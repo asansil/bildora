@@ -1,4 +1,4 @@
-import { Play, RefreshCw, Square, Star, TriangleAlert } from 'lucide-react';
+import { FileText, Pencil, Play, RefreshCw, Square, Star, TriangleAlert } from 'lucide-react';
 import { t } from '../../shared/i18n/translate.js';
 import type { RunView, ToolRuntime, ToolView } from '../../shared/ipc-contract.js';
 import { ProgramIcon } from '../shell/ProgramIcon.js';
@@ -117,6 +117,7 @@ interface ToolDetailsProps {
   readonly onRemove: () => void;
   readonly onMove: () => void;
   readonly onCheckAgain: () => void;
+  readonly onCreateForm: () => void;
   readonly favorite: boolean;
   readonly onToggleFavorite: () => void;
 }
@@ -131,6 +132,7 @@ export function ToolDetails({
   onRemove,
   onMove,
   onCheckAgain,
+  onCreateForm,
   favorite,
   onToggleFavorite,
 }: ToolDetailsProps) {
@@ -187,6 +189,19 @@ export function ToolDetails({
         </button>
       </div>
 
+      {tool.level === 0 ? (
+        <div className="notice" role="status" data-testid="no-form">
+          <FileText className="icon" aria-hidden="true" />
+          <div>
+            <strong>{t('tool.noForm')}</strong>
+            <p>{t('tool.noFormBody')}</p>
+          </div>
+          <button type="button" className="primary" onClick={onCreateForm}>
+            <Pencil className="icon" aria-hidden="true" />
+            {t('tool.createForm')}
+          </button>
+        </div>
+      ) : null}
       {tool.runtime.status === 'ready' ? null : (
         <RuntimeWarning runtime={tool.runtime} onCheckAgain={onCheckAgain} />
       )}

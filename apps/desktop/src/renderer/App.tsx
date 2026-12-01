@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DragEvent } from 'react';
-import { History, Search, Workflow, X } from 'lucide-react';
+import type { DragEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { History, Pencil, Search, Workflow, X } from 'lucide-react';
 import { blockingProblems } from '@bildora/protocol';
 import { t } from '../shared/i18n/translate.js';
 import type { MessageKey } from '../shared/i18n/translate.js';
@@ -48,6 +48,8 @@ import { LIBRARY_DRAG_TYPE } from './automations/canvas/Canvas.js';
 import { HistoryView } from './history/HistoryView.js';
 import type { HistoryFilter } from './history/HistoryView.js';
 import { ImportReview } from './import/ImportReview.js';
+import { formsToOpen } from './import/forms-to-open.js';
+import { FormEditor } from './form-editor/FormEditor.js';
 import { CommandPalette } from './palette/CommandPalette.js';
 import type { Command } from './palette/CommandPalette.js';
 import { SettingsView, THEME_LABELS } from './settings/SettingsView.js';
@@ -81,6 +83,7 @@ import {
   move,
   open,
   openDraft,
+  openForm,
   pin,
   prune,
   rename,
@@ -90,6 +93,8 @@ import {
 } from './tabs/tabs.js';
 import type { Tab, TabRef, TabState } from './tabs/tabs.js';
 import { ToolDetails } from './tools/ToolDetails.js';
+import { ToolMenu } from './tools/ToolMenu.js';
+import type { ToolMenuAction } from './tools/ToolMenu.js';
 import { ToolForm } from './tools/ToolForm.js';
 import { ToolRunner } from './tools/ToolRunner.js';
 import { Welcome } from './tools/Welcome.js';
@@ -199,6 +204,11 @@ export function App() {
   const [lastCategory, setLastCategory] = useState<string | undefined>(undefined);
   if (openCategory !== undefined && openCategory !== lastCategory) setLastCategory(openCategory);
   const [modal, setModal] = useState<Modal | undefined>(undefined);
+  /** A tool row's right-click menu, with the row that gets focus back when it closes. */
+  const [toolMenu, setToolMenu] = useState<
+    | { readonly tool: ToolView; readonly x: number; readonly y: number; readonly row: HTMLElement }
+    | undefined
+  >(undefined);
   const [banner, setBanner] = useState<string | undefined>(undefined);
   const [dropping, setDropping] = useState(false);
   /** Grows with each switch, so that an answer about the previous Workspace can be told apart. */
@@ -325,6 +335,7 @@ export function App() {
   const recentTools = recent.flatMap((id) => allTools.filter((item) => item.id === id));
   const favoriteTools = favorites.flatMap((id) => allTools.filter((item) => item.id === id));
   const current = activeTab(tabs);
+  const currentTool = current === undefined ? undefined : toolOf(current);
   const historyShown = tabs.activeKey === tabKey(HISTORY_TAB);
   // History stays mounted behind other tabs, so coming back to it reads the runs again, which
   // may include some the command line made meanwhile.
@@ -335,6 +346,38 @@ export function App() {
 
   function toolOf(tab: TabRef): ToolView | undefined {
     return tab.kind === 'tool' ? allTools.find((item) => item.id === tab.id) : undefined;
+  }
+
+  /** The tool a form editor tab gives a form to. */
+  function formToolOf(tab: TabRef): ToolView | undefined {
+    return tab.kind === 'form' ? allTools.find((item) => item.id === tab.id) : undefined;
+  }
+
+  function chooseInToolMenu(action: ToolMenuAction): void {
+    if (toolMenu === undefined) {
+      return;
+    }
+    const { tool, row } = toolMenu;
+    setToolMenu(undefined);
+    switch (action) {
+      case 'open':
+        row.focus();
+        showTool(tool.id);
+        break;
+      case 'form':
+        openFormEditor(tool.id);
+        break;
+      case 'edit':
+      case 'move':
+      case 'remove':
+        setModal({ kind: action, tool });
+        break;
+    }
+  }
+
+  /** Opens the form editor of a tool, beside its tab, as Create form… does everywhere. */
+  function openFormEditor(id: string): void {
+    changeTabs((state) => openForm(state, id));
   }
 
   function automationRunOf(id: string | undefined): AutomationRunStateView | undefined {
@@ -393,7 +436,7 @@ export function App() {
     }
     const before = tabsNow.current;
     const next = prune(before, (tab) =>
-      tab.kind === 'tool'
+      tab.kind === 'tool' || tab.kind === 'form'
         ? allTools.some((item) => item.id === tab.id)
         : automations.automations.some((item) => item.id === tab.id),
     );
@@ -610,11 +653,22 @@ export function App() {
       .catch(report);
   }
 
-  async function finishRegistration({ registeredIds, failures }: RegistrationView): Promise<void> {
+  /** Shows what an import added, and opens the form editors it asked for, the first one on view. */
+  async function finishRegistration(
+    { registeredIds, failures }: RegistrationView,
+    forms: readonly string[] = [],
+  ): Promise<void> {
     const list = await reload();
     const [firstId] = registeredIds;
     if (firstId !== undefined) {
       showTool(firstId, true, list);
+    }
+    const [firstForm] = forms;
+    if (firstForm !== undefined) {
+      changeTabs((state) => {
+        const opened = forms.reduce(openForm, state);
+        return activate(opened, tabKey({ kind: 'form', id: firstForm }));
+      });
     }
     const [firstFailure] = failures;
     setBanner(
@@ -624,12 +678,16 @@ export function App() {
     );
   }
 
-  /** Adds reviewed programs and manifests. Both report the same way, so one result covers them. */
+  /**
+   * Adds reviewed programs and manifests. Both report the same way, so one result covers them,
+   * with the ids of the programs in `forms`, whose form editor opens next.
+   */
   async function registerAll(
     programs: RegisterTools['programs'],
     manifests: readonly string[],
     scope: ToolScopeChoice,
-  ): Promise<RegistrationView> {
+    forms: readonly string[],
+  ): Promise<{ readonly registration: RegistrationView; readonly forms: readonly string[] }> {
     const fromPrograms: RegistrationView =
       programs.length === 0
         ? { registeredIds: [], failures: [] }
@@ -639,8 +697,11 @@ export function App() {
         ? { registeredIds: [], failures: [] }
         : await api.importManifests(manifests, scope);
     return {
-      registeredIds: [...fromManifests.registeredIds, ...fromPrograms.registeredIds],
-      failures: [...fromPrograms.failures, ...fromManifests.failures],
+      registration: {
+        registeredIds: [...fromManifests.registeredIds, ...fromPrograms.registeredIds],
+        failures: [...fromPrograms.failures, ...fromManifests.failures],
+      },
+      forms: formsToOpen(programs, fromPrograms, forms),
     };
   }
 
@@ -648,9 +709,12 @@ export function App() {
     programs: RegisterTools['programs'],
     manifests: readonly string[],
     scope: ToolScopeChoice,
+    forms: readonly string[] = [],
   ): void {
     setModal(undefined);
-    void registerAll(programs, manifests, scope).then(finishRegistration).catch(report);
+    void registerAll(programs, manifests, scope, forms)
+      .then(({ registration, forms: opening }) => finishRegistration(registration, opening))
+      .catch(report);
   }
 
   function reviewDetection(detection: DetectionView | undefined): void {
@@ -767,7 +831,7 @@ export function App() {
       return undefined;
     }
     // A tool's form is scratch work: only its profile's Save keeps it, so closing never asks.
-    if (unsaved.has(key) && tab.kind === 'automation') {
+    if (unsaved.has(key) && (tab.kind === 'automation' || tab.kind === 'form')) {
       return 'unsaved';
     }
     const tool = toolOf(tab);
@@ -1127,6 +1191,20 @@ export function App() {
         setModal({ kind: 'workspaces' });
       },
     },
+    // Acts on the tool on view: Create form… without a form, Edit form… with one.
+    ...(currentTool === undefined
+      ? []
+      : [
+          {
+            id: 'create-form',
+            label: t(currentTool.level === 0 ? 'tool.createForm' : 'tool.editForm'),
+            detail: currentTool.name,
+            icon: <Pencil className="icon" aria-hidden="true" />,
+            run: () => {
+              openFormEditor(currentTool.id);
+            },
+          },
+        ]),
     { id: 'add', label: t('menu.addTool'), detail: t('palette.action'), run: addTool },
     {
       id: 'import',
@@ -1187,6 +1265,19 @@ export function App() {
         preview: tab.preview,
         unsaved: unsaved.has(tab.key),
       };
+    }
+    if (tab.kind === 'form') {
+      const tool = formToolOf(tab);
+      return tool === undefined
+        ? undefined
+        : {
+            key: tab.key,
+            label: t('formEditor.title', { name: tool.name }),
+            icon: <Pencil className="icon" aria-hidden="true" />,
+            state: 'idle',
+            preview: false,
+            unsaved: unsaved.has(tab.key),
+          };
     }
     const tool = toolOf(tab);
     return tool === undefined
@@ -1293,6 +1384,20 @@ export function App() {
         />
       );
     }
+    if (tab.kind === 'form') {
+      const tool = formToolOf(tab);
+      return tool === undefined ? null : (
+        <FormEditor
+          key={tool.key}
+          tool={tool}
+          categories={[...new Set(allTools.flatMap((item) => item.category ?? []))].sort()}
+          onDirty={(dirty) => {
+            markUnsaved(tab.key, dirty);
+          }}
+          onError={report}
+        />
+      );
+    }
     const tool = toolOf(tab);
     if (tool === undefined) {
       return null;
@@ -1327,6 +1432,9 @@ export function App() {
         onRun={(request) => {
           launch(tool, request);
         }}
+        onEditForm={() => {
+          openFormEditor(tool.id);
+        }}
         onHistory={() => {
           showHistory({ toolId: tool.id });
         }}
@@ -1347,6 +1455,9 @@ export function App() {
       <ToolDetails
         key={tool.key}
         {...common}
+        onCreateForm={() => {
+          openFormEditor(tool.id);
+        }}
         onLaunch={() => {
           launch(tool);
         }}
@@ -1356,7 +1467,6 @@ export function App() {
 
   const tabViews = tabs.tabs.flatMap((tab) => viewOf(tab) ?? []);
   const owner = ownerOf(current);
-  const currentTool = current === undefined ? undefined : toolOf(current);
   const currentAutomation = current?.kind === 'automation' ? current.id : undefined;
   const empty = loaded && allTools.length === 0;
   const asking = closing[0];
@@ -1405,6 +1515,22 @@ export function App() {
           }}
           onDoubleClick={() => {
             showTool(item.id, true);
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            setToolMenu({
+              tool: item,
+              x: event.clientX,
+              y: event.clientY,
+              row: event.currentTarget,
+            });
+          }}
+          onKeyDown={(event: ReactKeyboardEvent<HTMLButtonElement>) => {
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+              event.preventDefault();
+              const box = event.currentTarget.getBoundingClientRect();
+              setToolMenu({ tool: item, x: box.left, y: box.bottom, row: event.currentTarget });
+            }
           }}
         >
           <ProgramIcon tool={item} />
@@ -1682,7 +1808,7 @@ export function App() {
             answerClose('cancel');
           }}
         >
-          <p>{t('tabs.unsavedBody')}</p>
+          <p>{t(askingTab?.kind === 'form' ? 'tabs.unsavedFormBody' : 'tabs.unsavedBody')}</p>
           <div className="dialog-actions">
             <button
               type="button"
@@ -1817,6 +1943,19 @@ export function App() {
           }}
         />
       ) : null}
+      {toolMenu === undefined ? null : (
+        <ToolMenu
+          tool={toolMenu.tool}
+          x={toolMenu.x}
+          y={toolMenu.y}
+          running={summarizeRuns(runs, toolMenu.tool.key).running.length > 0}
+          onAction={chooseInToolMenu}
+          onClose={() => {
+            setToolMenu(undefined);
+            toolMenu.row.focus();
+          }}
+        />
+      )}
       {modal?.kind === 'edit' ? (
         <ToolForm
           mode="edit"

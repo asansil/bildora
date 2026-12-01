@@ -9,6 +9,7 @@ export function isSupportedProtocolVersion(version: unknown): boolean {
 export {
   CSV_SEPARATORS,
   MANIFEST_SCHEMA_VERSION,
+  NAME_PATTERN,
   OUTPUT_FIELD_TYPES,
   OUTPUT_FIELDS_MAX,
   OUTPUT_VALUE_TYPES,
@@ -51,6 +52,12 @@ export type {
   ToolPathOutput,
   ToolScriptEntry,
 } from './manifest.js';
+export {
+  MANIFEST_PROBLEM_CODES,
+  manifestProblems,
+  problemsOfManifestIssues,
+} from './manifest-problems.js';
+export type { ManifestProblem, ManifestProblemCode } from './manifest-problems.js';
 export {
   isPathVariableName,
   replacePathVariables,

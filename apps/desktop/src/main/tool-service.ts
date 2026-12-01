@@ -38,7 +38,6 @@ import type {
 import type {
   DetectionView,
   OutputView,
-  ParameterView,
   ProfileView,
   RegisterTools,
   RegistrationView,
@@ -49,6 +48,7 @@ import type {
   ToolScopeChoice,
   ToolView,
 } from '../shared/ipc-contract.js';
+import { viewOfParameter } from '../shared/parameter-view.js';
 
 type DeclaredManifest = Extract<RegisteredTool['manifest'], { level: 1 }>;
 type DeclaredParameter = DeclaredManifest['parameters'][number];
@@ -81,33 +81,6 @@ function viewOfOutput(
           })),
         }
       : {}),
-  };
-}
-
-function deliveryOf(parameter: DeclaredParameter): ParameterView['delivery'] {
-  if (parameter.stdin) {
-    return 'script';
-  }
-  return parameter.env === undefined ? 'argument' : 'environment';
-}
-
-export function viewOfParameter(parameter: DeclaredParameter): ParameterView {
-  const { name, label, type, required, description } = parameter;
-  return {
-    name,
-    label,
-    type,
-    required,
-    delivery: deliveryOf(parameter),
-    ...(description === undefined ? {} : { description }),
-    ...(parameter.default === undefined ? {} : { default: parameter.default }),
-    ...(type === 'choice' ? { choices: parameter.choices } : {}),
-    ...(type === 'path' && parameter.pick !== undefined ? { pick: parameter.pick } : {}),
-    ...(type === 'path' && parameter.extensions !== undefined
-      ? { extensions: parameter.extensions }
-      : {}),
-    ...(type === 'string' && parameter.secret ? { secret: true } : {}),
-    ...(parameter.offer === false ? { offer: false as const } : {}),
   };
 }
 

@@ -11,6 +11,7 @@ export function getCoreInfo(): CoreInfo {
 }
 
 export { parseManifest, serializeManifest } from './manifest/parse-manifest.js';
+export { manifestBesideProgram, manifestText } from './manifest/write-manifest.js';
 export { DefinitionError } from './storage/definition-error.js';
 export type { DefinitionIssue } from './storage/definition-error.js';
 export { GLOBAL_SCOPE, openDataDirectory, resolveDataDir } from './storage/data-directory.js';
@@ -23,6 +24,8 @@ export type {
   ToolList,
 } from './registry/tool-registry.js';
 export { ParameterError } from './runner/command-line.js';
+export { previewCommand } from './runner/command-preview.js';
+export type { CommandPreview, FormText } from './runner/command-preview.js';
 export type { ParameterValue, ParameterValues } from './runner/command-line.js';
 export { defaultLauncherPath } from './runner/launcher.js';
 export { resolveExecutable } from './runner/resolve-executable.js';
@@ -82,6 +85,9 @@ export {
   resolveInputs,
 } from './automations/automation-inputs.js';
 export { JSON_OUTPUT_BYTE_LIMIT } from './automations/tool-outputs.js';
+export { FormatError } from './automations/output-formats.js';
+export { readOutputSample, readOutputSampleFile } from './automations/output-samples.js';
+export type { OutputSample, SampleFormat } from './automations/output-samples.js';
 export { STEP_DATA_LIMIT } from './automations/step-data.js';
 export type { AutomationProblem } from './automations/check-automation.js';
 export { startAutomationRun } from './automations/run-automation.js';

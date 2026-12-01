@@ -112,7 +112,11 @@ const parameterSchema = z.discriminatedUnion('type', [
       ...pathFields,
       default: z.string().optional(),
     })
-    .refine(pathFieldsFit, { message: PATH_FOLDER_EXTENSIONS, path: ['extensions'] }),
+    .refine(pathFieldsFit, {
+      message: PATH_FOLDER_EXTENSIONS,
+      path: ['extensions'],
+      params: { problem: 'folder-extensions' },
+    }),
   z.strictObject({
     ...parameterFields,
     type: z.literal('integer'),
@@ -353,6 +357,7 @@ function checkScript(manifest: DeclaredManifest, context: z.RefinementCtx): void
         code: 'custom',
         path: [...path, 'timeout'],
         message: 'A time limit needs an expect text to wait for',
+        params: { problem: 'timeout-without-expect' },
       });
     }
     for (const reference of findUnknownParameterReferences(entry.send)) {
@@ -360,6 +365,7 @@ function checkScript(manifest: DeclaredManifest, context: z.RefinementCtx): void
         code: 'custom',
         path: [...path, 'send'],
         message: `"${reference}" is not a reference an answer can use`,
+        params: { problem: 'answer-reference-invalid', reference },
       });
     }
     for (const name of findParameterReferences(entry.send)) {
@@ -369,6 +375,7 @@ function checkScript(manifest: DeclaredManifest, context: z.RefinementCtx): void
           code: 'custom',
           path: [...path, 'send'],
           message: `Answer refers to unknown parameter "${name}"`,
+          params: { problem: 'answer-unknown-parameter', name },
         });
       }
     }
@@ -383,15 +390,57 @@ function checkScript(manifest: DeclaredManifest, context: z.RefinementCtx): void
         code: 'custom',
         path: ['parameters', index, 'stdin'],
         message: `Parameter "${parameter.name}" is marked stdin, but the manifest has no stdin script`,
+        params: { problem: 'stdin-without-script', name: parameter.name },
       });
     } else if (!answered.has(parameter.name)) {
       context.addIssue({
         code: 'custom',
         path: ['parameters', index, 'stdin'],
         message: `Parameter "${parameter.name}" is marked stdin, but no answer refers to it`,
+        params: { problem: 'stdin-without-answer', name: parameter.name },
       });
     }
   });
+}
+
+/** The key that names the file or folder an output reads, if it reads one. */
+function outputFileKey(output: Output): 'path' | 'json' | 'csv' | 'keyValue' | undefined {
+  const kind = outputKind(output);
+  return kind === 'param' || kind === 'console' ? undefined : kind;
+}
+
+/**
+ * A result's file may hold `{{params.<name>}}`, read from what the run recorded: the parameter must
+ * exist, and must not be secret, since a run records no value for a secret.
+ */
+function checkOutputFile(
+  output: Output,
+  parameters: DeclaredManifest['parameters'],
+  path: readonly (string | number)[],
+  context: z.RefinementCtx,
+): void {
+  const key = outputFileKey(output);
+  if (key === undefined) return;
+  const file = (output as Record<string, unknown>)[key];
+  if (typeof file !== 'string') return;
+  for (const name of new Set(findParameterReferences(file))) {
+    const parameter = parameters.find((item) => item.name === name);
+    if (parameter === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: [...path, key],
+        message: `Output "${output.name}" names its file with unknown parameter "${name}"`,
+        params: { problem: 'path-unknown-parameter', name },
+      });
+    } else if (parameter.type === 'string' && parameter.secret) {
+      context.addIssue({
+        code: 'custom',
+        path: [...path, key],
+        message: `Output "${output.name}" cannot name its file with secret parameter "${name}", whose value no run keeps`,
+        params: { problem: 'path-secret-parameter', name },
+      });
+    }
+  }
 }
 
 /** Adds the rules a JSON Schema cannot state, which the published schema therefore leaves out. */
@@ -406,6 +455,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
       code: 'custom',
       path: ['parameters'],
       message: `Parameter "${name}" is declared more than once`,
+      params: { problem: 'parameter-duplicate', name },
     });
   }
   for (const name of findDuplicates(outputs.map((output) => output.name))) {
@@ -413,6 +463,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
       code: 'custom',
       path: ['outputs'],
       message: `Output "${name}" is declared more than once`,
+      params: { problem: 'output-duplicate', name },
     });
   }
 
@@ -423,6 +474,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
       code: 'custom',
       path: ['parameters'],
       message: `Environment variable "${name}" is used more than once`,
+      params: { problem: 'env-duplicate', name },
     });
   }
 
@@ -436,6 +488,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
         code: 'custom',
         path: [...path, 'stdin'],
         message: 'A parameter marked stdin reaches the tool only through the script',
+        params: { problem: 'stdin-with-flag' },
       });
     }
     if (parameter.env !== undefined && parameter.flag !== undefined) {
@@ -443,6 +496,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
         code: 'custom',
         path: [...path, 'env'],
         message: 'A parameter reaches the tool as a flag or as a variable, not both',
+        params: { problem: 'flag-and-env' },
       });
     }
     if (parameter.type === 'string' && parameter.secret && parameter.default !== undefined) {
@@ -450,6 +504,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
         code: 'custom',
         path: [...path, 'default'],
         message: 'A secret parameter cannot have a default, because manifests are shared',
+        params: { problem: 'secret-default' },
       });
     }
     if (parameter.type === 'string' && parameter.secret && parameter.offer === true) {
@@ -457,6 +512,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
         code: 'custom',
         path: [...path, 'offer'],
         message: 'A secret parameter is never offered to later blocks',
+        params: { problem: 'secret-offered' },
       });
     }
     if (
@@ -468,6 +524,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
         code: 'custom',
         path: [...path, 'default'],
         message: `Default "${parameter.default}" is not one of the choices`,
+        params: { problem: 'default-not-a-choice', value: parameter.default },
       });
     }
     if (parameter.flag === undefined && parameter.env === undefined && !parameter.stdin) {
@@ -476,6 +533,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
           code: 'custom',
           path,
           message: 'A required positional parameter cannot follow an optional one',
+          params: { problem: 'positional-order' },
         });
       }
       sawOptionalPositional ||= !parameter.required;
@@ -484,6 +542,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
 
   outputs.forEach((output, index) => {
     const path = ['outputs', index];
+    checkOutputFile(output, parameters, path, context);
     const reported = new Set<string>();
     const reportDuplicates = (key: string, names: readonly string[], what: string): void => {
       for (const name of findDuplicates(names)) {
@@ -493,6 +552,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
           code: 'custom',
           path: [...path, key],
           message: `${what} "${name}" is declared more than once`,
+          params: { problem: 'part-duplicate', part: what.toLowerCase(), name },
         });
       }
     };
@@ -509,6 +569,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
             code: 'custom',
             path: [...path, 'fields', position, 'secret'],
             message: `Field "${field.name}" cannot be secret: only text fields can`,
+            params: { problem: 'part-secret-type', name: field.name },
           });
         }
       });
@@ -532,6 +593,7 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
             code: 'custom',
             path: [...path, 'columns', position, 'heading'],
             message: `Column "${column.name}" has a heading, but the first row holds data`,
+            params: { problem: 'heading-without-header', name: column.name },
           });
         }
       });
@@ -565,18 +627,21 @@ export const toolManifestSchema = manifestShape.superRefine((manifest, context) 
         code: 'custom',
         path: [...path, 'param'],
         message: `Output refers to unknown parameter "${output.param}"`,
+        params: { problem: 'param-output-unknown', name: output.param },
       });
     } else if (parameter.type === 'string' && parameter.secret) {
       context.addIssue({
         code: 'custom',
         path: [...path, 'param'],
         message: `Output cannot come from secret parameter "${output.param}"`,
+        params: { problem: 'param-output-secret', name: output.param },
       });
     } else if (parameter.offer === false) {
       context.addIssue({
         code: 'custom',
         path: [...path, 'param'],
         message: `Output cannot come from parameter "${output.param}", which is not offered to later blocks`,
+        params: { problem: 'param-output-not-offered', name: output.param },
       });
     }
   });

@@ -186,13 +186,10 @@ function unquoted(value: string): string {
 }
 
 /**
- * Reads `key=value` lines. Blank lines and lines starting with `#` or `;` are skipped, and the last
- * line of a key wins.
+ * The pairs of `key=value` lines. Blank lines and lines starting with `#` or `;` are skipped, one
+ * pair of quotes comes off a value, and the last line of a key wins.
  */
-export function readKeyValues(
-  text: string,
-  keys: readonly ToolKeyValueKey[],
-): ReadonlyMap<string, RuntimeValue> {
+export function keyValueLines(text: string): ReadonlyMap<string, string> {
   const found = new Map<string, string>();
   for (const line of withoutByteOrderMark(text).split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -201,6 +198,15 @@ export function readKeyValues(
     if (equals <= 0) continue;
     found.set(trimmed.slice(0, equals).trim(), unquoted(trimmed.slice(equals + 1).trim()));
   }
+  return found;
+}
+
+/** Reads `key=value` lines, each declared key with its type. */
+export function readKeyValues(
+  text: string,
+  keys: readonly ToolKeyValueKey[],
+): ReadonlyMap<string, RuntimeValue> {
+  const found = keyValueLines(text);
   return new Map(
     keys.map((declared) => {
       const key = declared.key ?? declared.name;

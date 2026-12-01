@@ -1,8 +1,15 @@
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme } from 'electron';
 import type { IpcMainInvokeEvent, MenuItemConstructorOptions, OpenDialogOptions } from 'electron';
+import { basename } from 'node:path';
 import {
+  FormatError,
+  ParameterError,
   LOGO_EXTENSIONS,
+  manifestBesideProgram,
+  manifestText,
+  previewCommand,
   readPathVariables,
+  readOutputSampleFile,
   readPreferences,
   removePathVariable,
   removeRunFolders,
@@ -11,6 +18,7 @@ import {
   writePreferences,
 } from '@bildora/core';
 import type { RunHistory } from '@bildora/core';
+import { manifestProblems, toolManifestSchema } from '@bildora/protocol';
 import type { ZodType, z } from 'zod';
 import { CHANNELS } from '../shared/channels.js';
 import { t } from '../shared/i18n/translate.js';
@@ -28,6 +36,8 @@ import {
   detectPathsSchema,
   editCommandSchema,
   historyListSchema,
+  formPreviewSchema,
+  formProblemsSchema,
   importManifestsSchema,
   noInputSchema,
   pathVariableNameSchema,
@@ -35,6 +45,7 @@ import {
   pickFolderSchema,
   pickPathSchema,
   preferencesSchema,
+  readSampleSchema,
   registerToolsSchema,
   removeProfileSchema,
   renameWorkspaceSchema,
@@ -49,6 +60,7 @@ import {
   updateWorkspaceSchema,
   workspaceIdSchema,
 } from '../shared/ipc-contract.js';
+import type { FormPreviewView, FormProblemView, SampleFormat } from '../shared/ipc-contract.js';
 import type { AutomationService } from './automation-service.js';
 import type { RunService } from './run-service.js';
 import type { ToolService } from './tool-service.js';
@@ -82,6 +94,13 @@ interface CategoryMenuState {
 }
 
 /** Tools listed in the Recent section. */
+/** What a sample file of each format is usually called, offered first in the file dialog. */
+const SAMPLE_EXTENSIONS: Record<SampleFormat, readonly string[]> = {
+  json: ['json'],
+  csv: ['csv', 'tsv', 'txt'],
+  keyValue: ['ini', 'env', 'properties', 'cfg', 'conf', 'txt'],
+};
+
 const RECENT_TOOLS_LIMIT = 5;
 
 /** How long a closing menu waits for a click, which can arrive just after it closes. */
@@ -232,6 +251,55 @@ export function registerIpc(context: IpcContext): void {
     }
     await tools.remove(tool);
     runs.forget(key);
+  });
+  handle(CHANNELS.toolsManifest, toolIdSchema, async ({ id }) => (await tools.get(id)).manifest);
+  handle(CHANNELS.toolsFormPreview, formPreviewSchema, ({ manifest, form }): FormPreviewView => {
+    // As the file beside the program will say, and as a run from that file starts.
+    const beside = manifestBesideProgram(manifest);
+    const text = manifestText(beside);
+    const parsed = toolManifestSchema.safeParse(beside);
+    if (!parsed.success || parsed.data.level !== 1) return { text };
+    try {
+      return { text, command: previewCommand(parsed.data, form) };
+    } catch (error) {
+      // A value no command line can carry, such as a line break for a batch file.
+      if (error instanceof ParameterError) return { text };
+      throw error;
+    }
+  });
+  handle(CHANNELS.toolsFormProblems, formProblemsSchema, ({ manifest }): FormProblemView[] =>
+    // Checked as the file beside the program will say it, as the preview shows it.
+    manifestProblems(manifestBesideProgram(manifest)).map(({ code, path, params }) => ({
+      code,
+      path,
+      params,
+    })),
+  );
+  handle(CHANNELS.toolsReadSample, readSampleSchema, async ({ format }, event) => {
+    const extensions = SAMPLE_EXTENSIONS[format];
+    const { filePaths } = await dialog.showOpenDialog(dialogWindow(event), {
+      title: t('dialog.pickSample'),
+      properties: ['openFile'],
+      filters: [
+        {
+          name: t('dialog.allowedFiles', {
+            extensions: extensions.map((extension) => `.${extension}`).join(', '),
+          }),
+          extensions: [...extensions],
+        },
+        { name: t('dialog.allFiles'), extensions: ['*'] },
+      ],
+    });
+    const path = filePaths[0];
+    if (path === undefined) return undefined;
+    const file = basename(path);
+    try {
+      const { skipped, ...items } = await readOutputSampleFile(format, path);
+      return { file, items, skipped };
+    } catch (error) {
+      if (error instanceof FormatError) return { file, problem: error.message };
+      throw error;
+    }
   });
   // Keyed by path, so tools sharing a program, or a path variable changed, read it once each.
   const icons = new Map<string, Promise<string | undefined>>();

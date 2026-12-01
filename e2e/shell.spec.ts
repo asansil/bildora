@@ -355,7 +355,7 @@ test('a tool already added starts excluded on import', async () => {
 
   const review = window.getByTestId('import-review');
   await expect(review).toContainText('Already added');
-  await expect(review.getByRole('checkbox')).not.toBeChecked();
+  await expect(review.getByRole('checkbox', { name: 'Import Tool' })).not.toBeChecked();
   await expect(review.getByRole('button', { name: /^Import/ })).toBeDisabled();
 });
 
@@ -658,4 +658,70 @@ test('the PTY runner works inside Electron', async () => {
   expect(report.electron).toBeDefined();
   expect(report.result).toMatchObject({ status: 'completed', exitCode: 0 });
   expect(report.output).toContain('ARGS ["one"]');
+});
+
+test('a tool without a form opens the form editor from its view, its menu and the palette', async () => {
+  const program = join(folder, 'resize.bat');
+  await writeFile(program, '@echo off\r\n');
+  const session = await launchShell();
+  await addTool(session, program, 'Resize Images', 'Images');
+  const { window } = session;
+  const formTab = window.getByRole('tab', { name: /^Form · Resize Images/ });
+  const editor = window.getByTestId('form-editor');
+
+  await expect(window.getByTestId('no-form')).toContainText('No form yet');
+  await window.getByRole('button', { name: 'Create form…' }).click();
+  await expect(formTab).toHaveAttribute('aria-selected', 'true');
+  await expect(editor.getByLabel('Name')).toHaveValue('Resize Images');
+  await expect(editor.getByLabel('Category')).toHaveValue('Images');
+  await expect(editor).toContainText(join(folder, 'tool.yaml'));
+
+  // A change marks the tab, and closing it asks first.
+  await editor.getByLabel('Name').fill('Resize');
+  await expect(window.getByRole('tab', { name: 'Form · Resize Images, unsaved' })).toBeVisible();
+  await window.keyboard.press('Control+w');
+  await expect(window.getByRole('dialog')).toContainText(
+    'The form has changes that are not saved.',
+  );
+  await window.getByRole('button', { name: 'Discard' }).click();
+  await expect(formTab).toHaveCount(0);
+
+  await categoryButton(window, 'Images').click();
+  await window
+    .getByRole('complementary')
+    .getByRole('button', { name: 'Resize Images' })
+    .click({ button: 'right' });
+  await window.getByRole('menuitem', { name: 'Create form…' }).click();
+  await expect(formTab).toHaveAttribute('aria-selected', 'true');
+  await expect(editor.getByLabel('Name')).toHaveValue('Resize Images');
+  await window.keyboard.press('Control+w');
+  await expect(formTab).toHaveCount(0);
+
+  await window.keyboard.press('Control+k');
+  await window.keyboard.type('create form');
+  await expect(window.getByRole('option')).toHaveCount(1);
+  await window.keyboard.press('Enter');
+  await expect(formTab).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the import review opens the form editor for each program ticked in its Form column', async () => {
+  const source = join(folder, 'scripts');
+  await mkdir(source);
+  await writeFile(join(source, 'one.bat'), '@echo off\r\n');
+  await writeFile(join(source, 'two.bat'), '@echo off\r\n');
+  const session = await launchShell();
+  await stubPicker(session.app, [source]);
+  const { window } = session;
+
+  await window.getByRole('button', { name: 'Import from folder' }).click();
+  const review = window.getByTestId('import-review');
+  await review.getByRole('checkbox', { name: 'Create a form for Two' }).check();
+  await review.getByRole('button', { name: 'Import 2 tools' }).click();
+
+  await expect(window.getByRole('tab', { name: 'Form · Two' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(window.getByTestId('form-editor').getByLabel('Name')).toHaveValue('Two');
+  await expect(window.getByRole('tab', { name: /^Form · One/ })).toHaveCount(0);
 });

@@ -426,3 +426,364 @@ test('Browse picks a folder for a path that names one, and a file of the allowed
   );
   expect(problems).toEqual([]);
 });
+
+test('Edit form… opens the editor on the form a tool already has, section by section', async () => {
+  const { app, window } = await launchShell();
+  await importSample(app, window);
+
+  await window.getByRole('button', { name: 'Edit form…' }).click();
+  await expect(window.getByRole('tab', { name: 'Form · File Report' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const editor = window.getByTestId('form-editor');
+  await expect(editor.getByLabel('Name')).toHaveValue('File Report');
+  await expect(editor.getByLabel('Interpreter')).toHaveValue('node');
+  await expect(editor.getByLabel('Description')).toHaveValue(
+    'Counts the lines, words and bytes of a text file.',
+  );
+
+  // Id, version and leftover programs wait under More.
+  await expect(editor.getByLabel('Version')).toBeHidden();
+  await editor.getByText('More: id, version and programs it leaves running').click();
+  await expect(editor.getByLabel('Id', { exact: true })).toHaveValue('bildora.sample.file-report');
+  await expect(editor.getByLabel('Version')).toHaveValue('1.0.0');
+  await expect(editor.getByLabel('When it ends')).toHaveValue('end');
+
+  // Emptying the description and writing it back leaves nothing to save.
+  const formTab = window.getByRole('tab', { name: /^Form · File Report/ });
+  await editor.getByLabel('Description').fill('');
+  await expect(formTab).toHaveAccessibleName('Form · File Report, unsaved');
+  await editor.getByLabel('Description').fill('Counts the lines, words and bytes of a text file.');
+  await expect(formTab).toHaveAccessibleName('Form · File Report');
+  await expect(editor.getByRole('heading', { level: 2 })).toHaveText([
+    'Identity',
+    'Parameters',
+    'Results',
+    'Permissions',
+    'Console answers',
+    'Preview',
+  ]);
+
+  const parameters = editor.getByRole('list', { name: 'Parameters' });
+  await expect(parameters.getByRole('button', { name: /Longest lines/ })).toContainText(
+    'Whole number',
+  );
+  await expect(parameters.getByRole('button', { name: /Signing token/ })).toContainText(
+    'variable REPORT_TOKEN',
+  );
+  await expect(editor.getByText('secret, never shared')).toBeVisible();
+  await expect(editor.getByRole('checkbox', { name: /Read files/ })).toBeChecked();
+  await expect(editor.getByRole('checkbox', { name: /Use the network/ })).not.toBeChecked();
+
+  // Permissions are ticked from the fixed list; taking one back leaves nothing to save.
+  const network = editor.getByRole('checkbox', { name: 'Use the network' });
+  await network.check();
+  await expect(formTab).toHaveAccessibleName('Form · File Report, unsaved');
+  await network.uncheck();
+  await expect(formTab).toHaveAccessibleName('Form · File Report');
+  await expect(editor).toContainText('No answers.');
+
+  // Opening it again goes back to the same tab rather than a second one.
+  await window.getByRole('tab', { name: 'File Report', exact: true }).click();
+  await window.getByRole('button', { name: 'Edit form…' }).click();
+  await expect(window.getByRole('tab', { name: /^Form · / })).toHaveCount(1);
+  expect(problems).toEqual([]);
+});
+
+test('parameters open one at a time, change type and reach, and move from their menu', async () => {
+  const { app, window } = await launchShell();
+  await importSample(app, window);
+  await window.getByRole('button', { name: 'Edit form…' }).click();
+  const editor = window.getByTestId('form-editor');
+  const formTab = window.getByRole('tab', { name: /^Form · File Report/ });
+  const parameters = editor.getByRole('list', { name: 'Parameters' });
+  const row = (name: RegExp) => parameters.getByRole('button', { name });
+
+  // One row open at a time: opening another closes the first.
+  await row(/Longest lines/).click();
+  await expect(row(/Longest lines/)).toHaveAttribute('aria-expanded', 'true');
+  const top = editor.getByRole('group', { name: 'Longest lines' });
+  await expect(top.getByLabel('Default')).toHaveValue('3');
+  await row(/Minimum length/).click();
+  await expect(row(/Longest lines/)).toHaveAttribute('aria-expanded', 'false');
+  await row(/Minimum length/).click();
+
+  // A whole number becomes a folder, and keeps its flag; File and Folder are types of their own.
+  await row(/Longest lines/).click();
+  await top.getByLabel('Type').selectOption('Folder');
+  await expect(row(/Longest lines/)).toContainText('Folder');
+  await expect(row(/Longest lines/)).toContainText('--top');
+  await expect(top.getByLabel('Allowed extensions')).toHaveCount(0);
+  await expect(formTab).toHaveAccessibleName('Form · File Report, unsaved');
+
+  // How it reaches the program: a variable starts from the name.
+  await top.getByRole('radio', { name: 'Environment variable' }).check();
+  await expect(top.getByLabel('Variable name')).toHaveValue('TOP');
+  await expect(row(/Longest lines/)).toContainText('variable TOP');
+
+  // A secret cannot be offered to later blocks.
+  await row(/Report title/).click();
+  const title = editor.getByRole('group', { name: 'Report title' });
+  await expect(title.getByRole('checkbox', { name: /Offer to later blocks/ })).toBeChecked();
+  await title.getByRole('checkbox', { name: /Secret/ }).check();
+  await expect(title.getByRole('checkbox', { name: /Offer to later blocks/ })).toBeDisabled();
+  await expect(title.getByRole('checkbox', { name: /Offer to later blocks/ })).not.toBeChecked();
+
+  // The row's menu duplicates, moves and deletes; the keys do the same on a focused row.
+  await row(/Show each step/).click({ button: 'right' });
+  await window.getByRole('menuitem', { name: /Duplicate/ }).click();
+  await expect(row(/Show each step copy/)).toBeVisible();
+  await row(/Show each step copy/).click({ button: 'right' });
+  await expect(window.getByRole('menuitem', { name: /Move down/ })).toBeEnabled();
+  await window.getByRole('menuitem', { name: /Move up/ }).click();
+  const labels = () => parameters.locator('.parameter-row > span:first-child').allTextContents();
+  expect((await labels()).slice(-4)).toEqual([
+    'Report title',
+    'Show each step copy',
+    'Show each step',
+    'Signing token',
+  ]);
+  await row(/Show each step copy/).press('Alt+ArrowDown');
+  await row(/Show each step copy/).press('Delete');
+  expect(await labels()).not.toContain('Show each step copy');
+
+  await editor.getByRole('button', { name: 'Add parameter' }).click();
+  const added = editor.getByRole('group', { name: 'Parameter 8' });
+  await expect(added.getByLabel('Name in links')).toHaveValue('parameter8');
+  await added.getByLabel('Label').fill('Pages');
+  await expect(row(/Pages/)).toContainText('by position');
+  expect(problems).toEqual([]);
+});
+
+test('results open as rows, change kind and format, and fill their columns from a sample file', async () => {
+  const { app, window } = await launchShell();
+  await importSample(app, window);
+  await window.getByRole('button', { name: 'Edit form…' }).click();
+  const editor = window.getByTestId('form-editor');
+  const results = editor.getByRole('list', { name: 'What it creates' });
+  const row = (name: RegExp) => results.getByRole('button', { name });
+  await expect(editor).toContainText('Nothing yet.');
+
+  // A new Data result opens, reading a JSON file with a first field.
+  await editor
+    .getByRole('group', { name: 'Add result:' })
+    .getByRole('button', { name: 'Data' })
+    .click();
+  await expect(row(/data1/)).toHaveAttribute('aria-expanded', 'true');
+  await expect(row(/data1/)).toContainText('Data · JSON');
+  const data = editor.getByRole('group', { name: 'data1', exact: true });
+  await expect(data.getByLabel('File to read')).toHaveText('result.json');
+  await expect(data.getByRole('textbox', { name: 'count · Name' })).toBeVisible();
+
+  // As CSV it reads another file, and a sample fills its columns with their types.
+  await data.getByLabel('Format').selectOption('CSV');
+  await expect(data.getByLabel('File to read')).toHaveText('result.csv');
+  const csv = join(folder, 'sizes.csv');
+  await writeFile(csv, 'File name;width;done\nC:\\a.jpg;800;true\nC:\\b.jpg;1024;false\n');
+  await stubPicker(app, [csv]);
+  await data.getByRole('button', { name: 'Fill from a sample file…' }).click();
+  await expect(data.getByRole('status')).toContainText(
+    'Filled from sizes.csv with 3 values and their types.',
+  );
+  await expect(data.getByRole('textbox', { name: 'fileName · Heading in the file' })).toHaveValue(
+    'File name',
+  );
+  await expect(data.getByRole('combobox', { name: 'fileName · Type' })).toHaveValue('path');
+  await expect(data.getByRole('combobox', { name: 'width · Type' })).toHaveValue('integer');
+  await expect(row(/data1/)).toContainText('3 values · result.csv');
+
+  // A file that does not hold the format says why, and changes nothing.
+  const broken = join(folder, 'broken.json');
+  await writeFile(broken, '[1, 2]');
+  await data.getByLabel('Format').selectOption('JSON');
+  await stubPicker(app, [broken]);
+  await data.getByRole('button', { name: 'Fill from a sample file…' }).click();
+  await expect(data.getByRole('alert')).toHaveText(
+    'Could not fill from broken.json: It does not hold one JSON object.',
+  );
+  await expect(row(/data1/)).toContainText('3 values · result.json');
+
+  // Folder keeps the name and path; its row says so.
+  await data.getByRole('group', { name: 'It is' }).getByRole('button', { name: 'Folder' }).click();
+  await expect(row(/data1/)).toContainText('Folder');
+  await expect(data.getByLabel('Folder it creates')).toHaveText('result.json');
+
+  // The row's menu duplicates and deletes, as for parameters.
+  await row(/data1/).click({ button: 'right' });
+  await window.getByRole('menuitem', { name: /Duplicate/ }).click();
+  await expect(row(/data2/)).toBeFocused();
+  await row(/data2/).press('Delete');
+  await expect(results.getByRole('listitem')).toHaveCount(1);
+  await expect(window.getByRole('tab', { name: /^Form · File Report/ })).toHaveAccessibleName(
+    'Form · File Report, unsaved',
+  );
+  expect(problems).toEqual([]);
+});
+
+test('console answers and result paths take parameters as chips by typing a brace', async () => {
+  const { app, window } = await launchShell();
+  await importSample(app, window);
+  await window.getByRole('button', { name: 'Edit form…' }).click();
+  const editor = window.getByTestId('form-editor');
+  const formTab = window.getByRole('tab', { name: /^Form · File Report/ });
+  const answers = editor.getByRole('list', { name: 'Console answers' });
+  await expect(editor).toContainText('No answers.');
+
+  // A new answer waits for a text and types a parameter, chosen from what `{` lists.
+  await editor.getByRole('button', { name: 'Add answer' }).click();
+  await expect(answers.getByRole('listitem')).toHaveCount(1);
+  await answers.getByLabel('Wait for this text').fill('Overwrite? (y/n)');
+  const send = answers.getByRole('combobox', { name: 'Then type' });
+  await send.click();
+  await send.pressSequentially('{rep');
+  const choices = editor.getByRole('listbox');
+  await expect(choices.getByRole('option')).toHaveText([/^Report title/]);
+  await send.press('Enter');
+  await expect(choices).toBeHidden();
+  await expect(send.locator('.reference-chip')).toHaveText('Report title');
+
+  // `}` after a whole name inserts it too, and Esc keeps a plain brace.
+  await send.pressSequentially(' {top}');
+  await expect(send.locator('.reference-chip')).toHaveText(['Report title', 'Longest lines']);
+  await send.pressSequentially(' {');
+  await expect(choices.getByRole('option')).not.toHaveCount(0);
+  await send.press('Escape');
+  await expect(choices).toBeHidden();
+  await expect(send).toHaveText('Report title Longest lines {');
+  await expect(formTab).toHaveAccessibleName('Form · File Report, unsaved');
+
+  // Renaming a parameter keeps the chip, which now refers to the new name.
+  const parameters = editor.getByRole('list', { name: 'Parameters' });
+  await parameters.getByRole('button', { name: /Report title/ }).click();
+  await editor
+    .getByRole('group', { name: 'Report title' })
+    .getByLabel('Name in links')
+    .fill('heading');
+  await expect(send.locator('.reference-chip').first()).toHaveAttribute(
+    'data-reference',
+    '{{params.heading}}',
+  );
+
+  // The number opens the answer's menu; the bin deletes it.
+  await answers.getByLabel('Give up after').fill('5');
+  await answers.getByRole('button', { name: 'Answer 1', exact: true }).click();
+  await window.getByRole('menuitem', { name: /Duplicate/ }).click();
+  await expect(answers.getByRole('listitem')).toHaveCount(2);
+  await expect(answers.getByLabel('Give up after').nth(1)).toHaveValue('5');
+  await answers.getByRole('button', { name: 'Delete answer 2' }).click();
+  await expect(answers.getByRole('listitem')).toHaveCount(1);
+
+  // A result path offers the same, leaving out the secret token.
+  await editor
+    .getByRole('group', { name: 'Add result:' })
+    .getByRole('button', { name: 'File' })
+    .click();
+  const path = editor
+    .getByRole('group', { name: 'file1', exact: true })
+    .getByLabel('File it writes');
+  await path.click();
+  await path.press('Home');
+  await path.pressSequentially('{');
+  await expect(choices.getByRole('option')).toHaveCount(6);
+  await expect(choices.getByRole('option', { name: /Signing token/ })).toHaveCount(0);
+  await path.press('Enter');
+  await expect(path.locator('.reference-chip')).toHaveText('File');
+  expect(problems).toEqual([]);
+});
+
+test('the preview shows the form, its command line and the file as the form is edited', async () => {
+  const { app, window } = await launchShell();
+  await importSample(app, window);
+  await window.getByRole('button', { name: 'Edit form…' }).click();
+  const editor = window.getByTestId('form-editor');
+  const preview = editor.getByTestId('form-preview');
+  const command = preview.getByTestId('preview-command');
+
+  // The form starts from the defaults, and a value the run needs shows where it goes.
+  await expect(preview.getByLabel('Longest lines')).toHaveValue('3');
+  await expect(command).toHaveText('node report.mjs --file <File> --format text --top 3');
+
+  // Values typed in the preview try the form out; a secret never shows.
+  await preview.getByLabel('Report title').fill('Week 4');
+  await preview.getByLabel('Show each step').check();
+  await preview.getByLabel('Signing token').fill('do-not-show');
+  await expect(command).toHaveText(
+    'node report.mjs --file <File> --format text --top 3 --title "Week 4" --verbose',
+  );
+  await expect(preview.getByTestId('preview-environment')).toHaveText(
+    'Environment: REPORT_TOKEN=••••••',
+  );
+
+  // Editing the form changes the preview: a new flag, and a field that becomes required.
+  await editor
+    .getByRole('list', { name: 'Parameters' })
+    .getByRole('button', { name: /Longest lines/ })
+    .click();
+  const top = editor.getByRole('group', { name: 'Longest lines' });
+  await top.getByRole('textbox', { name: 'Flag' }).fill('--longest');
+  await expect(command).toContainText('--longest 3');
+  await top.getByLabel('Label').fill('Lines to list');
+  await expect(preview.getByLabel('Lines to list')).toHaveValue('3');
+
+  // A form the schema refuses has no command line yet, but its file still shows.
+  const renamed = editor.getByRole('group', { name: 'Lines to list' });
+  await renamed.getByRole('textbox', { name: 'Flag' }).fill('longest');
+  await expect(preview).toContainText('The command line shows once the form has no problems.');
+  await preview.getByRole('button', { name: 'tool.yaml' }).click();
+  const file = preview.getByTestId('preview-file');
+  await expect(file).toContainText('id: bildora.sample.file-report');
+  await expect(file).toContainText('label: Lines to list');
+  await expect(file).toContainText('flag: longest');
+  await expect(file).not.toContainText('required: false');
+  await expect(file).not.toContainText('do-not-show');
+  expect(problems).toEqual([]);
+});
+
+test('problems are listed at the top, marked on their row and field, and keep the form from saving', async () => {
+  const { app, window } = await launchShell();
+  await importSample(app, window);
+  await window.getByRole('button', { name: 'Edit form…' }).click();
+  const editor = window.getByTestId('form-editor');
+  const save = editor.getByRole('button', { name: 'Save' });
+  const list = editor.getByTestId('form-problems');
+  await expect(save).toBeEnabled();
+  await expect(list).toHaveCount(0);
+
+  // A flag without its dashes: the list names the parameter, the row and the field show it.
+  const row = editor
+    .getByRole('list', { name: 'Parameters' })
+    .getByRole('button', { name: /Longest lines/ });
+  await row.click();
+  const flag = editor.getByRole('group', { name: 'Longest lines' }).getByRole('textbox', {
+    name: 'Flag',
+  });
+  await flag.fill('top');
+  await expect(list).toContainText('1 problem to fix before saving');
+  await expect(list).toContainText(
+    'Longest lines: A flag starts with -, -- or /, such as --width.',
+  );
+  await expect(flag).toHaveAttribute('aria-invalid', 'true');
+  await expect(row.getByRole('img', { name: 'Has problems' })).toBeVisible();
+  await expect(save).toBeDisabled();
+
+  // An empty name adds a second problem; picking it in the list focuses its field.
+  const name = editor.getByLabel('Name', { exact: true });
+  await name.fill('');
+  await expect(list).toContainText('2 problems to fix before saving');
+  await list.getByRole('button', { name: 'Name' }).click();
+  await expect(name).toBeFocused();
+
+  // Picking a problem in a closed row opens it at the field.
+  await row.click();
+  await expect(flag).toBeHidden();
+  await list.getByRole('button', { name: 'Longest lines' }).click();
+  await expect(flag).toBeFocused();
+
+  await flag.fill('--top');
+  await name.fill('File Report');
+  await expect(list).toHaveCount(0);
+  await expect(flag).not.toHaveAttribute('aria-invalid');
+  await expect(save).toBeEnabled();
+  expect(problems).toEqual([]);
+});

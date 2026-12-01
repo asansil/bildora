@@ -1,3 +1,4 @@
+import type { ToolManifest } from '@bildora/protocol';
 import type {
   AutomationDraft,
   AutomationListView,
@@ -11,6 +12,10 @@ import type {
   DetectionView,
   EditCommand,
   PathRequest,
+  SampleFormat,
+  FormPreviewView,
+  FormProblemView,
+  SampleView,
   HistoryAutomationRunView,
   HistoryEntryView,
   HistoryRecordView,
@@ -56,6 +61,17 @@ export interface ShellApi {
   setToolScope(id: string, scope: ToolScopeChoice): Promise<void>;
   /** The icon Windows shows for the tool's program, as a PNG data URL, or nothing. */
   toolIcon(id: string): Promise<string | undefined>;
+  /** What the tool's file declares, as Bildora read it, which the form editor starts from. */
+  toolManifest(id: string): Promise<ToolManifest>;
+  /** Asks for a file a tool wrote and reads what a result in that format could declare from it. */
+  readSample(format: SampleFormat): Promise<SampleView | undefined>;
+  /** The `tool.yaml` a form editor's draft would write, and the command line of its form. */
+  formPreview(
+    manifest: Readonly<Record<string, unknown>>,
+    form: Readonly<Record<string, string | boolean>>,
+  ): Promise<FormPreviewView>;
+  /** What is wrong in a form editor's draft, as the manifest it would write; nothing once valid. */
+  formProblems(manifest: Readonly<Record<string, unknown>>): Promise<FormProblemView[]>;
   /** Offers to move a category or change its logo, and tells whether anything changed. */
   openCategoryMenu(category: string): Promise<boolean>;
   startRun(toolId: string, request?: RunRequest): Promise<RunView>;

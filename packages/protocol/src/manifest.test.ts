@@ -379,7 +379,7 @@ describe('toolManifestSchema', () => {
       const csv = (changes: object = {}): unknown[] => [
         {
           name: 'rows',
-          csv: '{{params.out}}/rows.csv',
+          csv: '{{paths.reports}}/rows.csv',
           columns: [
             { name: 'file', type: 'path', heading: 'File name' },
             { name: 'size', type: 'integer' },

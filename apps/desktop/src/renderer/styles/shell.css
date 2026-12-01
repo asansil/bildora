@@ -137,7 +137,8 @@ input[type='password'],
 input[type='search'],
 input[type='date'],
 input[type='time'],
-select {
+select,
+textarea {
   width: 100%;
   height: var(--bildora-control-height);
   padding: 0 var(--bildora-space-2);
@@ -966,6 +967,541 @@ input[type='radio'] {
   color: var(--bildora-status-failed);
 }
 
+/* A field with several problems shows each on its own line. */
+.field-problem > span {
+  display: block;
+}
+
+/* Form editor: one long page with its sections, each a short list of rows. */
+.form-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bildora-space-4);
+  max-width: 1280px;
+}
+
+/* The page and, at its right, the preview, which stays in view while the page scrolls. */
+.form-editor-body {
+  display: grid;
+  grid-template-columns: minmax(0, 860px) minmax(300px, 380px);
+  align-items: start;
+  gap: var(--bildora-space-6);
+}
+
+.form-preview {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 140px);
+  background: var(--bildora-surface-panel);
+  border: 1px solid var(--bildora-border);
+  border-radius: var(--bildora-radius-md);
+}
+
+.form-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bildora-space-2);
+  padding: var(--bildora-space-2) var(--bildora-space-3);
+  border-bottom: 1px solid var(--bildora-border);
+}
+
+.form-preview-header h2 {
+  font-size: var(--bildora-text-md);
+  font-weight: var(--bildora-weight-semibold);
+}
+
+.form-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bildora-space-3);
+  padding: var(--bildora-space-3);
+  overflow-y: auto;
+}
+
+.form-preview-body .parameters {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.form-preview-command {
+  display: block;
+  padding: var(--bildora-space-2);
+  font: var(--bildora-text-sm) / var(--bildora-line-normal) var(--bildora-font-mono);
+  background: var(--bildora-surface-raised);
+  border: 1px solid var(--bildora-border);
+  border-radius: var(--bildora-radius-sm);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.form-preview-note {
+  padding-top: var(--bildora-space-2);
+  border-top: 1px dashed var(--bildora-border);
+}
+
+.form-preview-file {
+  margin: 0;
+  padding: var(--bildora-space-3);
+  overflow: auto;
+  font: var(--bildora-text-sm) / var(--bildora-line-normal) var(--bildora-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* A narrow tab puts the preview under the page. */
+@media (max-width: 1100px) {
+  .form-editor-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form-preview {
+    position: static;
+    max-height: none;
+  }
+}
+
+.form-editor-header {
+  display: flex;
+  align-items: center;
+  gap: var(--bildora-space-3);
+  min-width: 0;
+}
+
+.form-editor-header h1 {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.form-editor-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bildora-space-8);
+}
+
+.form-editor-header-actions {
+  display: flex;
+  gap: var(--bildora-space-2);
+  margin-left: auto;
+}
+
+/* What keeps the form from being saved, at the top of the page; each one shows its field. */
+.form-problems ul {
+  margin: var(--bildora-space-1) 0 0;
+  list-style: disc;
+  padding-left: var(--bildora-space-6);
+}
+
+.form-problems li {
+  margin: 2px 0;
+}
+
+.form-editor [aria-invalid='true'] {
+  border-color: var(--bildora-status-failed);
+}
+
+.row-problem {
+  color: var(--bildora-status-failed);
+}
+
+.form-editor-more > summary .row-problem {
+  margin-left: var(--bildora-space-2);
+  vertical-align: -3px;
+}
+
+.form-editor-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bildora-space-3);
+}
+
+.form-editor-section h2 {
+  font-size: var(--bildora-text-lg);
+  font-weight: var(--bildora-weight-semibold);
+}
+
+.form-editor-section h3 {
+  margin: 0;
+  font-size: var(--bildora-text-md);
+  font-weight: var(--bildora-weight-semibold);
+}
+
+.form-editor-section h3 .field-hint {
+  margin-left: var(--bildora-space-2);
+  font-weight: var(--bildora-weight-regular);
+}
+
+.form-editor textarea {
+  height: auto;
+  padding: var(--bildora-space-1) var(--bildora-space-2);
+  line-height: var(--bildora-line-normal);
+  resize: vertical;
+}
+
+.form-editor .mono {
+  font-family: var(--bildora-font-mono);
+}
+
+/* Two fields side by side, one under the other when the tab is narrow. */
+.form-editor-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--bildora-space-3) var(--bildora-space-4);
+}
+
+.form-editor-more > summary {
+  width: fit-content;
+  color: var(--bildora-text-muted);
+  cursor: pointer;
+}
+
+.form-editor-more[open] > summary {
+  margin-bottom: var(--bildora-space-3);
+}
+
+.form-editor-empty {
+  color: var(--bildora-text-muted);
+}
+
+/* Parameters: rows that open, one at a time, with the row's details under it. */
+.parameter-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bildora-space-1);
+}
+
+.parameter-list > ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bildora-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.parameter-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 0.9fr) 16px;
+  align-items: center;
+  gap: var(--bildora-space-3);
+  width: 100%;
+  padding: 0 var(--bildora-space-3);
+  text-align: left;
+}
+
+.parameter-row.is-heading {
+  font-size: var(--bildora-text-sm);
+  color: var(--bildora-text-muted);
+}
+
+.parameter-row code {
+  font: var(--bildora-text-sm) var(--bildora-font-mono);
+  color: var(--bildora-text-muted);
+}
+
+.parameter-item {
+  border: 1px solid var(--bildora-border);
+  border-radius: var(--bildora-radius-md);
+  background: var(--bildora-surface-raised);
+}
+
+.parameter-item > .parameter-row {
+  min-height: var(--bildora-row-height);
+  border: 0;
+  border-radius: var(--bildora-radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.parameter-item > .parameter-row:hover {
+  background: var(--bildora-surface-hover);
+}
+
+.parameter-item.is-open > .parameter-row {
+  background: var(--bildora-surface-selected);
+  border-radius: var(--bildora-radius-md) var(--bildora-radius-md) 0 0;
+}
+
+.parameter-details-box {
+  padding: var(--bildora-space-3);
+  border-top: 1px solid var(--bildora-border);
+}
+
+.parameter-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bildora-space-3);
+}
+
+.parameter-details .field-check .field-hint {
+  font-weight: var(--bildora-weight-regular);
+}
+
+.parameter-reach {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.parameter-reach-option {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--bildora-space-2);
+}
+
+.parameter-reach-option > label {
+  display: flex;
+  align-items: center;
+  gap: var(--bildora-space-2);
+}
+
+.parameter-reach-option.is-off {
+  opacity: 0.45;
+}
+
+.parameter-add {
+  align-items: center;
+  gap: var(--bildora-space-3);
+}
+
+/* Results the program creates: the kind tag, the name and where it is, under rows like parameters. */
+.result-row {
+  grid-template-columns: 9rem minmax(0, 0.7fr) minmax(0, 1.6fr) 16px;
+}
+
+/* Choices shown side by side as one control, the pressed one selected. */
+.segmented {
+  display: inline-flex;
+  width: fit-content;
+}
+
+.segmented button {
+  border-radius: 0;
+  margin-left: -1px;
+}
+
+.segmented button:first-child {
+  margin-left: 0;
+  border-radius: var(--bildora-radius-sm) 0 0 var(--bildora-radius-sm);
+}
+
+.segmented button:last-child {
+  border-radius: 0 var(--bildora-radius-sm) var(--bildora-radius-sm) 0;
+}
+
+.segmented button[aria-pressed='true'] {
+  position: relative;
+  background: var(--bildora-surface-selected);
+  font-weight: var(--bildora-weight-medium);
+}
+
+/* The values a Data result reads: one row each, every cell a field. */
+.result-items {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.result-items th {
+  padding: 0 var(--bildora-space-1) var(--bildora-space-1) 0;
+  font-size: var(--bildora-text-sm);
+  font-weight: var(--bildora-weight-regular);
+  color: var(--bildora-text-muted);
+  text-align: left;
+}
+
+.result-items td {
+  padding: 0 var(--bildora-space-1) var(--bildora-space-1) 0;
+  vertical-align: middle;
+}
+
+.result-items td > input:not([type='checkbox']),
+.result-items td > select {
+  width: 100%;
+}
+
+.result-items-check {
+  width: 4rem;
+  text-align: center;
+}
+
+.result-items-actions {
+  width: 2rem;
+}
+
+.result-items-add {
+  gap: var(--bildora-space-2);
+}
+
+.notice-done {
+  border-left-color: var(--bildora-status-completed);
+}
+
+/* Console answers: one card each, in the order the program asks; the number opens its menu. */
+.answer-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bildora-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.answer-item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) 6.5rem var(--bildora-control-height);
+  align-items: end;
+  gap: var(--bildora-space-2);
+  padding: var(--bildora-space-2) var(--bildora-space-3);
+  background: var(--bildora-surface-raised);
+  border: 1px solid var(--bildora-border);
+  border-radius: var(--bildora-radius-md);
+}
+
+/* An answer's problems run under all its fields, which stay lined up. */
+.answer-item > .field-problem {
+  grid-column: 2 / -1;
+}
+
+.answer-item.has-problem {
+  border-color: var(--bildora-status-failed);
+}
+
+.answer-number {
+  align-self: center;
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  font-weight: var(--bildora-weight-semibold);
+  color: var(--bildora-text-muted);
+  border-color: transparent;
+}
+
+.answer-number:hover {
+  background: var(--bildora-surface-hover);
+}
+
+/* A value with parameters and path variables as chips: one line that wraps, like an input. */
+.reference-anchor {
+  position: relative;
+}
+
+.reference-field {
+  min-height: var(--bildora-control-height);
+  padding: 3px var(--bildora-space-2);
+  line-height: 20px;
+  color: var(--bildora-text);
+  background: var(--bildora-surface-base);
+  border: 1px solid var(--bildora-border-strong);
+  border-radius: var(--bildora-radius-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  user-select: text;
+}
+
+.reference-field:focus-visible {
+  outline-offset: -1px;
+}
+
+.reference-field:empty::before {
+  content: attr(data-placeholder);
+  color: var(--bildora-text-muted);
+}
+
+.reference-chip {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 7px;
+  font: var(--bildora-weight-medium) var(--bildora-text-sm) / 18px var(--bildora-font-ui);
+  color: var(--bildora-text);
+  background: var(--bildora-surface-selected);
+  border-radius: 9px;
+  user-select: all;
+}
+
+.reference-chip.is-unknown {
+  line-height: 16px;
+  color: var(--bildora-status-failed);
+  background: transparent;
+  border: 1px solid var(--bildora-status-failed);
+}
+
+.reference-choices-empty {
+  color: var(--bildora-text-muted);
+}
+
+.result-kind {
+  padding: 0 var(--bildora-space-2);
+  font-size: var(--bildora-text-sm);
+  font-weight: var(--bildora-weight-medium);
+  color: var(--bildora-family-tool);
+  background: var(--bildora-family-tool-tint);
+  border-radius: var(--bildora-radius-sm);
+}
+
+.result-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bildora-space-2);
+}
+
+.result-list {
+  border: 1px solid var(--bildora-border);
+  border-radius: var(--bildora-radius-md);
+  background: var(--bildora-surface-raised);
+}
+
+.result-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--bildora-space-3);
+  padding: var(--bildora-space-1) var(--bildora-space-3);
+  border-top: 1px solid var(--bildora-border);
+}
+
+.result-list li:first-child {
+  border-top: 0;
+}
+
+.result-list li.is-kept > span:first-child {
+  color: var(--bildora-text-muted);
+  text-decoration: line-through;
+}
+
+.permission-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bildora-space-2);
+}
+
+.permission {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 2px var(--bildora-space-3);
+  padding: var(--bildora-space-2) var(--bildora-space-3);
+  border: 1px solid var(--bildora-border);
+  border-radius: var(--bildora-radius-md);
+  background: var(--bildora-surface-raised);
+  cursor: pointer;
+}
+
+.permission input {
+  grid-row: span 2;
+  margin: 3px 0 0;
+}
+
+.permission .field-hint {
+  grid-column: 2;
+}
+
 /* Level 1 tools. */
 .tool-runner {
   max-width: none;
@@ -1254,10 +1790,17 @@ input[type='radio'] {
 
 .import-row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr) 8.5em;
   align-items: center;
   gap: var(--bildora-space-2);
   padding: 2px var(--bildora-space-1);
+}
+
+.import-form {
+  display: flex;
+  align-items: center;
+  gap: var(--bildora-space-1);
+  white-space: nowrap;
 }
 
 .import-head {
@@ -1343,6 +1886,7 @@ input[type='radio'] {
 }
 
 .tool-header .program-icon,
+.form-editor-header .program-icon,
 .tool-header > .icon {
   width: 24px;
   height: 24px;

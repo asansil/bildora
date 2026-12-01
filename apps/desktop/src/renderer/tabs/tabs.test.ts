@@ -13,6 +13,7 @@ import {
   move,
   open,
   openDraft,
+  openForm,
   pin,
   prune,
   rename,
@@ -172,6 +173,13 @@ describe('layout', () => {
       activeTab: null,
     });
     expect(toLayout(activate(state, 'history')).activeTab).toBe('history');
+  });
+
+  it('leaves form editors out, and an active one with them', () => {
+    const state = openForm(pinned(tool('a')), 'a');
+    expect(keys(state)).toEqual(['tool:a', 'form:a']);
+    expect(state.activeKey).toBe('form:a');
+    expect(toLayout(state)).toEqual({ tabs: [{ kind: 'tool', id: 'a' }], activeTab: null });
   });
 
   it('stores no more tabs than main accepts, with the active one only if it is kept', () => {

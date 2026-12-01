@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { History, Play, Square } from 'lucide-react';
+import { History, Pencil, Play, Square } from 'lucide-react';
 import { t } from '../../shared/i18n/translate.js';
 import type {
   ParameterView,
@@ -35,6 +35,8 @@ interface ToolRunnerProps {
   readonly onRun: (request: RunRequest) => void;
   readonly onStop: (runId: string) => void;
   readonly onEdit: () => void;
+  /** Opens the form editor on this tool's form. */
+  readonly onEditForm: () => void;
   readonly onRemove: () => void;
   readonly onMove: () => void;
   readonly onCheckAgain: () => void;
@@ -58,6 +60,7 @@ export function ToolRunner({
   onRun,
   onStop,
   onEdit,
+  onEditForm,
   onRemove,
   onMove,
   onCheckAgain,
@@ -294,6 +297,10 @@ export function ToolRunner({
         >
           <Square className="icon" aria-hidden="true" />
           {t('tool.stop')}
+        </button>
+        <button type="button" onClick={onEditForm}>
+          <Pencil className="icon" aria-hidden="true" />
+          {t('tool.editForm')}
         </button>
         <button type="button" onClick={onHistory}>
           <History className="icon" aria-hidden="true" />
